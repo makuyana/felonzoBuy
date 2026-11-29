@@ -1,22 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
-  ActivityIndicator,
-  RefreshControl,
-  Alert,
-} from 'react-native';
-
-import { router } from 'expo-router';
-
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { ThemedView } from '@/components/themed-view';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { PrimaryButton, Screen } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
 
 type Conversation = {
   id: number;
@@ -38,13 +35,11 @@ export default function InboxScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  // Use localhost for web and your computer's LAN IP for a physical phone.
   const API_URL =
     Platform.OS === 'web'
       ? 'http://localhost:3000'
       : 'http://192.168.43.173:3000';
 
-  // Fetch the conversations belonging to the logged-in user.
   const fetchConversations = useCallback(async () => {
     try {
       setError('');
@@ -54,8 +49,6 @@ export default function InboxScreen() {
           ? null
           : await SecureStore.getItemAsync('token');
 
-      // If you also store your token on web, replace this with
-      // your web-compatible token retrieval method.
       if (Platform.OS !== 'web' && !token) {
         setConversations([]);
         setError('Please log in to view your messages.');
@@ -88,7 +81,6 @@ export default function InboxScreen() {
     }
   }, [API_URL]);
 
-  // Load messages when the screen opens and whenever it regains focus.
   useFocusEffect(
     useCallback(() => {
       fetchConversations();
@@ -100,7 +92,6 @@ export default function InboxScreen() {
     fetchConversations();
   };
 
-  // Format the date of the most recent message.
   const formatTime = (isoString: string | null) => {
     if (!isoString) return '';
 
@@ -114,245 +105,206 @@ export default function InboxScreen() {
     });
   };
 
-  // Open the selected conversation.
-  const openConversation = (conversationId: number) => {
-        router.push({
-    pathname: '/conversation/[id]',
-    params: { id: '123' },
-  });};
-
-  // const openConversation = (conversationId: number) => {
-  //   router.push(`/conversation/${conversationId}`);
-  // };
+  const openConversation = (_conversationId: number) => {
+    router.push({
+      pathname: '/conversation/[id]' as never,
+      params: { id: '123' },
+    });
+  };
 
   return (
-    <ThemedView style={styles.container}>
+    <Screen>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
         <Text style={styles.title}>Messages</Text>
 
         {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#3f9642" />
-            <Text style={styles.loadingText}>Loading messages...</Text>
+          <View style={styles.loading}>
+            <ActivityIndicator color={color.muted} />
+            <Text style={styles.status}>Loading messages</Text>
           </View>
         ) : error ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>⚠️</Text>
+          <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Unable to load messages</Text>
-            <Text style={styles.emptySubtitle}>{error}</Text>
-
-            <Pressable
-              style={styles.retryButton}
+            <Text style={styles.emptyBody}>{error}</Text>
+            <PrimaryButton
+              label="Try again"
               onPress={() => {
                 setLoading(true);
                 fetchConversations();
               }}
-            >
-              <Text style={styles.retryButtonText}>Try again</Text>
-            </Pressable>
+            />
           </View>
         ) : conversations.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>💬</Text>
+          <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Start a conversation from a listing to see it here.
+            <Text style={styles.emptyBody}>
+              Start a conversation from a listing
             </Text>
           </View>
         ) : (
-          conversations.map((chat) => (
-            <Pressable
-              key={chat.id}
-              style={({ pressed }) => [
-                styles.chatRow,
-                pressed && styles.chatRowPressed,
-              ]}
-              onPress={() => openConversation(chat.id)}
-            >
-              <View style={styles.avatar}>
-                <Text style={styles.avatarLetter}>
-                  {(chat.other_user_name || '?')
-                    .charAt(0)
-                    .toUpperCase()}
-                </Text>
-              </View>
-
-              <View style={styles.chatInfo}>
-                <View style={styles.chatTopRow}>
-                  <Text style={styles.chatName} numberOfLines={1}>
-                    {chat.other_user_name || 'Marketplace user'}
-                  </Text>
-
-                  <Text style={styles.chatTime}>
-                    {formatTime(chat.last_message_at)}
+          <View style={styles.list}>
+            {conversations.map((chat, index) => (
+              <Pressable
+                key={chat.id}
+                style={({ pressed }) => [
+                  styles.row,
+                  index < conversations.length - 1 && styles.rowBorder,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => openConversation(chat.id)}
+              >
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarLetter}>
+                    {(chat.other_user_name || '?').charAt(0).toUpperCase()}
                   </Text>
                 </View>
-
-                <Text style={styles.chatListing} numberOfLines={1}>
-                  Re: {chat.listing_title || 'Marketplace listing'}
-                </Text>
-
-                <Text style={styles.chatLastMessage} numberOfLines={1}>
-                  {chat.last_message || 'No messages yet'}
-                </Text>
-              </View>
-            </Pressable>
-          ))
+                <View style={styles.chatInfo}>
+                  <View style={styles.topRow}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {chat.other_user_name || 'Marketplace user'}
+                    </Text>
+                    <Text style={styles.time}>{formatTime(chat.last_message_at)}</Text>
+                  </View>
+                  <Text style={styles.listing} numberOfLines={1}>
+                    Re: {chat.listing_title || 'Marketplace listing'}
+                  </Text>
+                  <Text style={styles.last} numberOfLines={1}>
+                    {chat.last_message || 'No messages yet'}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
         )}
       </ScrollView>
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
-    paddingBottom: 30,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
     flexGrow: 1,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
-    marginBottom: 18,
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
+    marginBottom: 16,
   },
-
-  loadingContainer: {
+  loading: {
     alignItems: 'center',
-    marginTop: 40,
+    gap: 12,
+    marginTop: 32,
   },
-
-  loadingText: {
-    textAlign: 'center',
-    marginTop: 12,
-    color: '#777777',
+  status: {
+    fontFamily: font.regular,
     fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
   },
-
-  emptyState: {
+  empty: {
+    marginTop: 24,
     alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 20,
-    backgroundColor: '#fafafa',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#e5e5e5',
+    gap: 8,
+    paddingHorizontal: 12,
   },
-
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-  },
-
   emptyTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#444444',
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
     textAlign: 'center',
   },
-
-  emptySubtitle: {
-    fontSize: 12,
-    color: '#777777',
-    marginTop: 6,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-
-  retryButton: {
-    backgroundColor: '#3f9642',
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginTop: 18,
-  },
-
-  retryButtonText: {
-    color: '#ffffff',
-    fontWeight: '600',
+  emptyBody: {
+    fontFamily: font.regular,
     fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+    textAlign: 'center',
+    marginBottom: 8,
   },
-
-  chatRow: {
+  list: {
+    backgroundColor: color.card,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    overflow: 'hidden',
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#eeeeee',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
-
-  chatRowPressed: {
-    opacity: 0.7,
+  rowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: color.hairline,
   },
-
+  pressed: {
+    backgroundColor: color.raised,
+  },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#e0eee0',
-    justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: color.raised,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
-
   avatarLetter: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#3f9642',
+    fontFamily: font.medium,
+    fontSize: 16,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
   },
-
   chatInfo: {
     flex: 1,
+    gap: 2,
   },
-
-  chatTopRow: {
+  topRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
   },
-
-  chatName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#111111',
+  name: {
     flex: 1,
-    marginRight: 8,
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  chatTime: {
+  time: {
+    fontFamily: font.mono,
     fontSize: 12,
-    color: '#888888',
+    lineHeight: 16,
+    color: color.muted,
+    fontVariant: ['tabular-nums'],
   },
-
-  chatListing: {
-    fontSize: 12,
-    color: '#666666',
-    marginBottom: 4,
-  },
-
-  chatLastMessage: {
+  listing: {
+    fontFamily: font.regular,
     fontSize: 13,
-    color: '#555555',
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  last: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.muted,
   },
 });
-

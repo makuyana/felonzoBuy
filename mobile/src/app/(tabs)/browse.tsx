@@ -1,18 +1,10 @@
-import { useEffect, useState } from 'react';
-
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
-} from 'react-native';
-
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ThemedView } from '@/components/themed-view';
+import { ListingCard } from '@/components/listing-card';
+import { Screen, SearchField } from '@/components/ui';
+import { color, font } from '@/constants/brand';
 
 type Listing = {
   id: number | string;
@@ -54,7 +46,6 @@ export default function BrowseScreen() {
     fetchListings();
   }, []);
 
-  // Filter by title or location, same idea as the search on Home
   const filteredListings = listings.filter((item) => {
     const query = searchQuery.toLowerCase();
     return (
@@ -64,244 +55,101 @@ export default function BrowseScreen() {
   });
 
   return (
-    <ThemedView style={styles.container}>
+    <Screen>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
       >
-
-        {/* HEADER */}
         <View style={styles.headerRow}>
-          <Text style={styles.title}>Explore Marketplace</Text>
-
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>
-              {listings.length} items live
-            </Text>
-          </View>
+          <Text style={styles.title}>Browse</Text>
+          <Text style={styles.count}>{listings.length} listed</Text>
         </View>
 
-        {/* SEARCH */}
-        <View style={styles.searchContainer}>
-          <Text style={styles.searchIcon}>⌕</Text>
+        <SearchField
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onClear={() => setSearchQuery('')}
+        />
 
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search cars, phones, gear..."
-            placeholderTextColor="#888"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')}>
-              <Text style={styles.clearIcon}>✕</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* GRID */}
         {loading ? (
-          <Text style={styles.loadingText}>Loading listings...</Text>
+          <Text style={styles.status}>Loading listings</Text>
         ) : filteredListings.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>📦</Text>
+          <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No items found</Text>
-            <Text style={styles.emptySubtitle}>
-              Try searching for something else
-            </Text>
+            <Text style={styles.emptyBody}>Try another word or place</Text>
           </View>
         ) : (
-          <View style={styles.listingsGrid}>
+          <View style={styles.grid}>
             {filteredListings.map((item) => (
-              <Pressable
+              <ListingCard
                 key={item.id}
-                style={styles.listingCard}
+                item={item}
                 onPress={() => router.push(`/listing/${item.id}`)}
-              >
-                <View style={styles.imagePlaceholder}>
-                  <Text style={styles.imageIcon}>📦</Text>
-                </View>
-
-                <View style={styles.listingInfo}>
-                  <Text style={styles.price}>
-                    R{Number(item.price).toLocaleString()}
-                  </Text>
-
-                  <Text style={styles.listingTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-
-                  <Text style={styles.location} numberOfLines={1}>
-                    📍 {item.location}
-                  </Text>
-                </View>
-              </Pressable>
+              />
             ))}
           </View>
         )}
-
       </ScrollView>
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
-    paddingBottom: 30,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
+    gap: 16,
   },
-
-  /* HEADER */
-
   headerRow: {
     flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  countBadge: {
-    backgroundColor: '#eef6ee',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-
-  countBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#3f9642',
-  },
-
-  /* SEARCH */
-
-  searchContainer: {
-    height: 48,
-    backgroundColor: '#f7f7f7',
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
-    borderRadius: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    marginBottom: 20,
-  },
-
-  searchIcon: {
-    fontSize: 22,
-    color: '#888',
-    marginRight: 8,
-  },
-
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: '#222',
-  },
-
-  clearIcon: {
-    fontSize: 15,
-    color: '#888',
-    paddingLeft: 8,
-  },
-
-  /* EMPTY STATE */
-
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-    backgroundColor: '#fafafa',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#e5e5e5',
-  },
-
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-    opacity: 0.5,
-  },
-
-  emptyTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#444',
-  },
-
-  emptySubtitle: {
+  count: {
+    fontFamily: font.mono,
     fontSize: 12,
-    color: '#999',
-    marginTop: 4,
+    lineHeight: 16,
+    color: color.muted,
+    fontVariant: ['tabular-nums'],
   },
-
-  loadingText: {
+  status: {
+    marginTop: 16,
     textAlign: 'center',
-    marginTop: 30,
-    color: '#777777',
+    fontFamily: font.regular,
     fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
   },
-
-  /* GRID */
-
-  listingsGrid: {
+  empty: {
+    marginTop: 24,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyTitle: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
+  },
+  emptyBody: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-
-  listingCard: {
-    width: '48%',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#eeeeee',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-
-  imagePlaceholder: {
-    height: 135,
-    backgroundColor: '#eeeeee',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  imageIcon: {
-    fontSize: 36,
-  },
-
-  listingInfo: {
-    padding: 10,
-  },
-
-  price: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111111',
-  },
-
-  listingTitle: {
-    fontSize: 12,
-    color: '#444444',
-    marginTop: 2,
-  },
-
-  location: {
-    fontSize: 10,
-    color: '#999999',
-    marginTop: 4,
+    gap: 12,
   },
 });

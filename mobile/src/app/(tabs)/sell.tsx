@@ -1,20 +1,18 @@
-import { useState } from 'react';
-
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
-  KeyboardAvoidingView,
-} from 'react-native';
-
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { ThemedView } from '@/components/themed-view';
+import { Field, PrimaryButton, Screen } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
 
 const CATEGORIES = ['Cars', 'Tech', 'Home', 'Fashion', 'Sports'];
 
@@ -37,7 +35,7 @@ export default function SellScreen() {
 
   const handlePublish = async () => {
     if (!title || !price) {
-      setMessage({ type: 'error', text: 'Please fill in title and price.' });
+      setMessage({ type: 'error', text: 'Add a title and a price' });
       return;
     }
 
@@ -45,8 +43,6 @@ export default function SellScreen() {
     setMessage(null);
 
     try {
-      // NOTE: confirm 'token' matches the key name used when login.tsx
-      // saves it with SecureStore.setItemAsync(...)
       const token = await SecureStore.getItemAsync('token');
 
       const response = await fetch(`${API_URL}/listings`, {
@@ -69,9 +65,8 @@ export default function SellScreen() {
         throw new Error(`Server error: ${response.status}`);
       }
 
-      setMessage({ type: 'success', text: 'Listing posted successfully! 🎉' });
+      setMessage({ type: 'success', text: 'Listing posted' });
 
-      // Reset form
       setTitle('');
       setPrice('');
       setCategory('Tech');
@@ -79,21 +74,19 @@ export default function SellScreen() {
       setImageUrl('');
       setDescription('');
 
-      // Give the success message a moment to show, then go back to Home
       setTimeout(() => {
         router.push('/');
       }, 1200);
-
     } catch (error) {
       console.error('Error creating listing:', error);
-      setMessage({ type: 'error', text: 'Failed to publish listing. Please try again.' });
+      setMessage({ type: 'error', text: 'Could not publish this listing. Try again.' });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <Screen>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -101,261 +94,171 @@ export default function SellScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
+          <Text style={styles.title}>List an item</Text>
+          <Text style={styles.subtitle}>A title, a price and where it is</Text>
 
-          {/* HEADER */}
-          <Text style={styles.title}>List an Item</Text>
-          <Text style={styles.subtitle}>
-            Turn your unused items into cash instantly on FelonzoBuy.
-          </Text>
-
-          {/* MESSAGE BANNER */}
-          {message && (
-            <View
-              style={[
-                styles.banner,
-                message.type === 'success' ? styles.bannerSuccess : styles.bannerError,
-              ]}
-            >
-              <Text style={styles.bannerText}>{message.text}</Text>
+          {message ? (
+            <View style={styles.banner}>
+              <Text
+                style={[
+                  styles.bannerText,
+                  message.type === 'success' ? styles.bannerSuccess : styles.bannerError,
+                ]}
+              >
+                {message.text}
+              </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* TITLE */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Item Title</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Mountain Bike or iPhone 13"
-              placeholderTextColor="#999"
-              value={title}
-              onChangeText={setTitle}
-            />
-          </View>
+          <Field
+            label="Item title"
+            placeholder="Mountain bike"
+            value={title}
+            onChangeText={setTitle}
+          />
+          <Field
+            label="Price"
+            prefix="R"
+            placeholder="2 500"
+            keyboardType="numeric"
+            value={price}
+            onChangeText={setPrice}
+          />
 
-          {/* PRICE */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Price (R)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 2500"
-              placeholderTextColor="#999"
-              keyboardType="numeric"
-              value={price}
-              onChangeText={setPrice}
-            />
-          </View>
-
-          {/* CATEGORY */}
           <View style={styles.field}>
             <Text style={styles.label}>Category</Text>
-            <View style={styles.categoryRow}>
-              {CATEGORIES.map((cat) => (
-                <Pressable
-                  key={cat}
-                  onPress={() => setCategory(cat)}
-                  style={[
-                    styles.categoryChip,
-                    category === cat && styles.categoryChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.categoryChipText,
-                      category === cat && styles.categoryChipTextActive,
-                    ]}
+            <View style={styles.chips}>
+              {CATEGORIES.map((cat) => {
+                const active = category === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setCategory(cat)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.chip, active && styles.chipActive]}
                   >
-                    {cat}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
-          {/* LOCATION */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Location</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Johannesburg, Sandton"
-              placeholderTextColor="#999"
-              value={location}
-              onChangeText={setLocation}
-            />
-          </View>
+          <Field
+            label="Location"
+            placeholder="Johannesburg"
+            value={location}
+            onChangeText={setLocation}
+          />
+          <Field
+            label="Image link"
+            placeholder="https://"
+            autoCapitalize="none"
+            value={imageUrl}
+            onChangeText={setImageUrl}
+          />
+          <Field
+            label="Description"
+            placeholder="Condition and why you are selling"
+            multiline
+            value={description}
+            onChangeText={setDescription}
+          />
 
-          {/* IMAGE URL */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Image URL (Optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="https://images.unsplash.com/..."
-              placeholderTextColor="#999"
-              autoCapitalize="none"
-              value={imageUrl}
-              onChangeText={setImageUrl}
-            />
-          </View>
-
-          {/* DESCRIPTION */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Describe condition, reason for selling..."
-              placeholderTextColor="#999"
-              multiline
-              numberOfLines={3}
-              value={description}
-              onChangeText={setDescription}
-            />
-          </View>
-
-          {/* SUBMIT */}
-          <Pressable
-            style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
+          <PrimaryButton
+            label={submitting ? 'Publishing' : 'Publish listing'}
             onPress={handlePublish}
             disabled={submitting}
-          >
-            <Text style={styles.submitButtonText}>
-              {submitting ? 'Publishing...' : 'Publish Listing'}
-            </Text>
-          </Pressable>
-
+          />
         </ScrollView>
       </KeyboardAvoidingView>
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
+    paddingHorizontal: 24,
+    paddingTop: 16,
     paddingBottom: 40,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
   },
-
   subtitle: {
-    fontSize: 12,
-    color: '#777777',
-    marginTop: 4,
-    marginBottom: 20,
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
+    marginTop: 8,
+    marginBottom: 24,
   },
-
-  /* BANNER */
-
   banner: {
-    padding: 12,
-    borderRadius: 12,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    backgroundColor: color.raised,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     marginBottom: 16,
   },
-
-  bannerSuccess: {
-    backgroundColor: '#eef6ee',
-  },
-
-  bannerError: {
-    backgroundColor: '#fdecea',
-  },
-
   bannerText: {
+    fontFamily: font.medium,
     fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
+    lineHeight: 18,
+    fontWeight: '500',
   },
-
-  /* FIELDS */
-
+  bannerSuccess: {
+    color: color.positive,
+  },
+  bannerError: {
+    color: color.negative,
+  },
   field: {
     marginBottom: 16,
   },
-
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#444',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.ink,
+    fontWeight: '500',
+    marginBottom: 8,
   },
-
-  input: {
-    height: 46,
-    backgroundColor: '#f7f7f7',
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
-    borderRadius: 13,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    color: '#222',
-  },
-
-  textArea: {
-    height: 90,
-    paddingTop: 12,
-    textAlignVertical: 'top',
-  },
-
-  /* CATEGORY CHIPS */
-
-  categoryRow: {
+  chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-
-  categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 18,
-    backgroundColor: '#f7f7f7',
+  chip: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.control,
+    backgroundColor: color.raised,
     borderWidth: 1,
-    borderColor: '#e4e4e4',
-  },
-
-  categoryChipActive: {
-    backgroundColor: '#3f9642',
-    borderColor: '#3f9642',
-  },
-
-  categoryChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#444',
-  },
-
-  categoryChipTextActive: {
-    color: '#ffffff',
-  },
-
-  /* SUBMIT */
-
-  submitButton: {
-    height: 50,
-    backgroundColor: '#3f9642',
-    borderRadius: 13,
-    justifyContent: 'center',
+    borderColor: color.hairline,
     alignItems: 'center',
-    marginTop: 8,
+    justifyContent: 'center',
   },
-
-  submitButtonDisabled: {
-    opacity: 0.6,
+  chipActive: {
+    backgroundColor: color.accent,
+    borderColor: color.accent,
   },
-
-  submitButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
+  chipText: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    color: color.secondary,
+    fontWeight: '500',
+  },
+  chipTextActive: {
+    color: color.onAccent,
   },
 });

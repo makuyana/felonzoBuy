@@ -1,18 +1,25 @@
-import { TextInput, Pressable,Text, StyleSheet, useColorScheme } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Colors } from '@/constants/theme';
+import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
+import { color, font } from '@/constants/brand';
 
 export default function RegisterScreen() {
+  const router = useRouter();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
 
   const handleRegister = async () => {
     try {
@@ -27,7 +34,7 @@ export default function RegisterScreen() {
           password,
         }),
       });
- 
+
       const data = await response.json();
 
       if (!response.ok) {
@@ -41,49 +48,99 @@ export default function RegisterScreen() {
     }
   };
 
-
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title" style={styles.title}>Create Account</ThemedText>
-
-      <ThemedText style={styles.label}>First Name</ThemedText>
-      <TextInput style={[styles.input, { color: colors.text }]} placeholder="e.g. Thabo" placeholderTextColor="#888" value={firstName} onChangeText={setFirstName} />
-
-      <ThemedText style={styles.label}>Last Name</ThemedText>
-      <TextInput style={[styles.input, { color: colors.text }]} placeholder="e.g. Nkosi" placeholderTextColor="#888" value={lastName} onChangeText={setLastName} />
-
-      <ThemedText style={styles.label}>Email</ThemedText>
-      <TextInput style={[styles.input, { color: colors.text }]} placeholder="you@example.com" placeholderTextColor="#888" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-
-      <ThemedText style={styles.label}>Phone</ThemedText>
-      <TextInput style={[styles.input, { color: colors.text }]} placeholder="0821234567" placeholderTextColor="#888" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-
-      <ThemedText style={styles.label}>Password</ThemedText>
-      <TextInput style={[styles.input, { color: colors.text }]} placeholder="Choose a password" placeholderTextColor="#888" value={password} onChangeText={setPassword} secureTextEntry />
-
-      <Pressable style={styles.button} onPress={handleRegister}>
-        <Text style={styles.buttonText}>Register</Text>
-      </Pressable>
-    </ThemedView>
+    <Screen>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <BackLink
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          />
+          <View style={styles.lockup}>
+            <BrandLockup />
+          </View>
+          <Text style={styles.title}>Create account</Text>
+          <Text style={styles.subtitle}>Buy, sell and find local services</Text>
+          <Field label="First name" placeholder="Thabo" value={firstName} onChangeText={setFirstName} />
+          <Field label="Last name" placeholder="Nkosi" value={lastName} onChangeText={setLastName} />
+          <Field
+            label="Email"
+            placeholder="you@email.com"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+          />
+          <Field
+            label="Phone"
+            placeholder="082 123 4567"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+          />
+          <Field
+            label="Password"
+            placeholder="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+          />
+          <PrimaryButton label="Create account" onPress={handleRegister} />
+          <Pressable onPress={() => router.push('/login')} style={styles.switch}>
+            <Text style={styles.switchText}>
+              Already have an account? <Text style={styles.switchLink}>Log in</Text>
+            </Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Screen>
   );
-
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 20 },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
-  input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, marginBottom: 12 },
-  label: { marginBottom: 4, fontWeight: '600' },
-  button: {
-  backgroundColor: '#3f9642',
-  borderRadius: 12,
-  paddingVertical: 14,
-  alignItems: 'center',
-  marginTop: 8,
+  scroll: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+  lockup: {
+    marginTop: 24,
+    marginBottom: 32,
+  },
+  title: {
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
+  },
+  subtitle: {
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
+    marginTop: 8,
+    marginBottom: 24,
+  },
+  switch: {
+    marginTop: 16,
+    alignSelf: 'flex-start',
+  },
+  switchText: {
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
+  },
+  switchLink: {
+    fontFamily: font.medium,
+    color: color.ink,
+    fontWeight: '500',
   },
 });

@@ -1,468 +1,362 @@
-```tsx
-import { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { ComponentProps, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
+  Pressable,
   ScrollView,
-  TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
-const GREEN = '#3f9642';
-const DARK = '#202820';
-const GREY = '#777777';
-const LIGHT_GREY = '#f4f6f4';
-const BORDER = '#e7eae7';
+import { PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
+
+const MENU = {
+  activity: [
+    {
+      icon: 'cube-outline' as const,
+      title: 'My listings',
+      subtitle: 'Manage products and services you advertise',
+      alert: 'My listings coming soon',
+    },
+    {
+      icon: 'bag-handle-outline' as const,
+      title: 'My purchases',
+      subtitle: 'View your orders and purchases',
+      alert: 'My purchases coming soon',
+    },
+    {
+      icon: 'construct-outline' as const,
+      title: 'My services',
+      subtitle: 'Manage your contractor services',
+      alert: 'My services coming soon',
+    },
+    {
+      icon: 'heart-outline' as const,
+      title: 'Saved items',
+      subtitle: 'Products and services you like',
+      alert: 'Saved items coming soon',
+    },
+  ],
+  safety: [
+    {
+      icon: 'person-outline' as const,
+      title: 'Personal information',
+      subtitle: 'Manage your name, email and phone number',
+      alert: 'Personal information coming soon',
+    },
+    {
+      icon: 'shield-checkmark-outline' as const,
+      title: 'Identity verification',
+      subtitle: 'Build trust with other marketplace users',
+      alert: 'Identity verification coming soon',
+    },
+    {
+      icon: 'lock-closed-outline' as const,
+      title: 'Security and privacy',
+      subtitle: 'Manage your account security',
+      alert: 'Security settings coming soon',
+    },
+    {
+      icon: 'flag-outline' as const,
+      title: 'Report a problem',
+      subtitle: 'Report suspicious activity or a scam',
+      alert: 'Reporting system coming soon',
+    },
+  ],
+  help: [
+    {
+      icon: 'help-circle-outline' as const,
+      title: 'Help centre',
+      subtitle: 'Get help using FelonzoBuy',
+      alert: 'Help centre coming soon',
+    },
+    {
+      icon: 'document-text-outline' as const,
+      title: 'Terms and policies',
+      subtitle: 'Read our marketplace rules',
+      alert: 'Terms and policies coming soon',
+    },
+  ],
+};
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const [isLoggedIn] = useState(false);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-
-      <ScrollView
-        style={styles.container}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
+    <Screen>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.logo}>
-              <Text style={styles.logoF}>F</Text> FelonzoBuy
-            </Text>
-            <Text style={styles.headerSubtitle}>
-              Your account, your marketplace.
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.settingsButton}
+          <Text style={styles.title}>You</Text>
+          <Pressable
+            accessibilityLabel="Settings"
             onPress={() => alert('Settings coming soon')}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <Text style={styles.settingsIcon}>⚙</Text>
-          </TouchableOpacity>
+            <Ionicons name="settings-outline" size={18} color={color.secondary} />
+          </Pressable>
         </View>
 
-        {/* Profile card */}
-        <View style={styles.profileCard}>
+        <View style={styles.card}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {isLoggedIn ? 'U' : '?'}
-            </Text>
+            <Text style={styles.avatarText}>{isLoggedIn ? 'U' : '?'}</Text>
           </View>
-
-          <Text style={styles.profileName}>
-            {isLoggedIn ? 'Your Name' : 'Welcome to FelonzoBuy'}
-          </Text>
-
-          <Text style={styles.profileDescription}>
+          <Text style={styles.name}>{isLoggedIn ? 'Your name' : 'Not signed in'}</Text>
+          <Text style={styles.description}>
             {isLoggedIn
-              ? 'Manage your profile and marketplace activity.'
-              : 'Sign in to buy, sell and find trusted service providers.'}
+              ? 'Manage your profile and marketplace activity'
+              : 'Sign in to buy, sell and find trusted service providers'}
           </Text>
 
-          {!isLoggedIn && (
-            <View style={styles.authButtons}>
-              <TouchableOpacity
-                style={styles.loginButton}
-                onPress={() => alert('Connect your login screen here')}
-              >
-                <Text style={styles.loginButtonText}>Log in</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.registerButton}
-                onPress={() => alert('Connect your registration screen here')}
-              >
-                <Text style={styles.registerButtonText}>Create account</Text>
-              </TouchableOpacity>
+          {!isLoggedIn ? (
+            <View style={styles.auth}>
+              <PrimaryButton label="Log in" onPress={() => router.push('/login')} />
+              <SecondaryButton
+                label="Create account"
+                onPress={() => router.push('/register')}
+              />
             </View>
-          )}
+          ) : null}
 
-          <View style={styles.verificationNotice}>
-            <Text style={styles.verificationIcon}>🛡️</Text>
-            <View style={styles.verificationTextContainer}>
-              <Text style={styles.verificationTitle}>
-                Your safety matters
-              </Text>
-              <Text style={styles.verificationDescription}>
-                Verification features will help build trust between buyers,
-                sellers and contractors.
+          <View style={styles.notice}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={color.muted} />
+            <View style={styles.noticeText}>
+              <Text style={styles.noticeTitle}>Your safety matters</Text>
+              <Text style={styles.noticeBody}>
+                Verification features will help build trust between buyers, sellers and contractors
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Marketplace activity */}
-        <Text style={styles.sectionTitle}>My activity</Text>
+        <Section title="My activity" items={MENU.activity} />
+        <Section title="Account and safety" items={MENU.safety} />
+        <Section title="Help and support" items={MENU.help} />
 
-        <View style={styles.menuCard}>
-          <MenuItem
-            icon="📦"
-            title="My listings"
-            subtitle="Manage products and services you advertise"
-            onPress={() => alert('My listings coming soon')}
-          />
-
-          <MenuItem
-            icon="🛒"
-            title="My purchases"
-            subtitle="View your orders and purchases"
-            onPress={() => alert('My purchases coming soon')}
-          />
-
-          <MenuItem
-            icon="🔧"
-            title="My services"
-            subtitle="Manage your contractor services"
-            onPress={() => alert('My services coming soon')}
-          />
-
-          <MenuItem
-            icon="❤️"
-            title="Saved items"
-            subtitle="Products and services you like"
-            onPress={() => alert('Saved items coming soon')}
-            last
-          />
-        </View>
-
-        {/* Account and safety */}
-        <Text style={styles.sectionTitle}>Account and safety</Text>
-
-        <View style={styles.menuCard}>
-          <MenuItem
-            icon="👤"
-            title="Personal information"
-            subtitle="Manage your name, email and phone number"
-            onPress={() => alert('Personal information coming soon')}
-          />
-
-          <MenuItem
-            icon="✅"
-            title="Identity verification"
-            subtitle="Build trust with other marketplace users"
-            onPress={() => alert('Identity verification coming soon')}
-          />
-
-          <MenuItem
-            icon="🔒"
-            title="Security and privacy"
-            subtitle="Manage your account security"
-            onPress={() => alert('Security settings coming soon')}
-          />
-
-          <MenuItem
-            icon="🚨"
-            title="Report a problem"
-            subtitle="Report suspicious activity or a scam"
-            onPress={() => alert('Reporting system coming soon')}
-            last
-          />
-        </View>
-
-        {/* Help */}
-        <Text style={styles.sectionTitle}>Help and support</Text>
-
-        <View style={styles.menuCard}>
-          <MenuItem
-            icon="❓"
-            title="Help centre"
-            subtitle="Get help using FelonzoBuy"
-            onPress={() => alert('Help centre coming soon')}
-          />
-
-          <MenuItem
-            icon="📄"
-            title="Terms and policies"
-            subtitle="Read our marketplace rules"
-            onPress={() => alert('Terms and policies coming soon')}
-            last
-          />
-        </View>
-
-        <Text style={styles.footer}>
-          FelonzoBuy · A safer way to buy, sell and find services.
-        </Text>
-
+        <Text style={styles.footer}>FelonzoBuy · Buy, sell and find services</Text>
         <Text style={styles.version}>Version 1.0.0</Text>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
-type MenuItemProps = {
-  icon: string;
+type MenuItem = {
+  icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   subtitle: string;
-  onPress: () => void;
-  last?: boolean;
+  alert: string;
 };
 
-function MenuItem({
-  icon,
+function Section({
   title,
-  subtitle,
-  onPress,
-  last = false,
-}: MenuItemProps) {
+  items,
+}: {
+  title: string;
+  items: readonly MenuItem[];
+}) {
   return (
-    <TouchableOpacity
-      style={[styles.menuItem, !last && styles.menuItemBorder]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={styles.menuIconContainer}>
-        <Text style={styles.menuIcon}>{icon}</Text>
+    <View>
+      <Text style={styles.section}>{title}</Text>
+      <View style={styles.menu}>
+        {items.map((item, index) => (
+          <Pressable
+            key={item.title}
+            onPress={() => alert(item.alert)}
+            style={({ pressed }) => [
+              styles.row,
+              index < items.length - 1 && styles.rowBorder,
+              pressed && styles.pressedRow,
+            ]}
+          >
+            <View style={styles.iconBox}>
+              <Ionicons name={item.icon} size={18} color={color.muted} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>{item.title}</Text>
+              <Text style={styles.rowSubtitle}>{item.subtitle}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={color.muted} />
+          </Pressable>
+        ))}
       </View>
-
-      <View style={styles.menuTextContainer}>
-        <Text style={styles.menuTitle}>{title}</Text>
-        <Text style={styles.menuSubtitle}>{subtitle}</Text>
-      </View>
-
-      <Text style={styles.chevron}>›</Text>
-    </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#ffffff',
+  scroll: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
-
-  container: {
-    flex: 1,
-    paddingHorizontal: 18,
-  },
-
   header: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 18,
-    paddingBottom: 22,
+    marginBottom: 16,
   },
-
-  logo: {
-    fontSize: 23,
-    fontWeight: '800',
-    color: DARK,
+  title: {
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  logoF: {
-    color: GREEN,
-  },
-
-  headerSubtitle: {
-    fontSize: 12,
-    color: GREY,
-    marginTop: 5,
-  },
-
-  settingsButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: LIGHT_GREY,
+  iconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: color.raised,
+    borderWidth: 1,
+    borderColor: color.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  settingsIcon: {
-    fontSize: 22,
-    color: DARK,
+  pressed: {
+    opacity: 0.72,
   },
-
-  profileCard: {
-    backgroundColor: '#ffffff',
+  card: {
+    backgroundColor: color.card,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: color.hairline,
     borderRadius: 20,
-    padding: 20,
+    padding: 12,
     alignItems: 'center',
-    marginBottom: 26,
   },
-
   avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    backgroundColor: '#e6f3e6',
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: color.raised,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
   },
-
   avatarText: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: GREEN,
+    fontFamily: font.display,
+    fontSize: 24,
+    lineHeight: 28,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  profileName: {
+  name: {
+    marginTop: 12,
+    fontFamily: font.medium,
     fontSize: 20,
-    fontWeight: '800',
-    color: DARK,
+    lineHeight: 26,
+    color: color.ink,
+    fontWeight: '500',
     textAlign: 'center',
   },
-
-  profileDescription: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: GREY,
-    textAlign: 'center',
+  description: {
     marginTop: 8,
-    marginBottom: 18,
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
+    textAlign: 'center',
   },
-
-  authButtons: {
-    width: '100%',
-    gap: 10,
+  auth: {
+    alignSelf: 'stretch',
+    gap: 8,
+    marginTop: 16,
   },
-
-  loginButton: {
-    backgroundColor: GREEN,
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-
-  loginButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-
-  registerButton: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: GREEN,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-
-  registerButtonText: {
-    color: GREEN,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-
-  verificationNotice: {
+  notice: {
+    alignSelf: 'stretch',
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: color.raised,
     flexDirection: 'row',
-    backgroundColor: '#f0f8f0',
-    borderRadius: 12,
-    padding: 13,
-    marginTop: 20,
-    width: '100%',
+    gap: 12,
     alignItems: 'flex-start',
   },
-
-  verificationIcon: {
-    fontSize: 23,
-    marginRight: 10,
-  },
-
-  verificationTextContainer: {
+  noticeText: {
     flex: 1,
+    gap: 4,
   },
-
-  verificationTitle: {
-    color: DARK,
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-
-  verificationDescription: {
-    color: GREY,
-    fontSize: 12,
+  noticeTitle: {
+    fontFamily: font.medium,
+    fontSize: 14,
     lineHeight: 18,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: DARK,
-    marginBottom: 12,
+  noticeBody: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
   },
-
-  menuCard: {
+  section: {
+    marginTop: 32,
+    marginBottom: 8,
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  menu: {
+    backgroundColor: color.card,
     borderWidth: 1,
-    borderColor: BORDER,
-    borderRadius: 16,
-    marginBottom: 25,
-    paddingHorizontal: 14,
-    backgroundColor: '#ffffff',
+    borderColor: color.hairline,
+    borderRadius: radius.card,
+    overflow: 'hidden',
   },
-
-  menuItem: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
     gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
-
-  menuItemBorder: {
+  rowBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: '#eeeeee',
+    borderBottomColor: color.hairline,
   },
-
-  menuIconContainer: {
-    width: 42,
-    height: 42,
-    backgroundColor: LIGHT_GREY,
-    borderRadius: 12,
+  pressedRow: {
+    backgroundColor: color.raised,
+  },
+  iconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: color.raised,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  menuIcon: {
-    fontSize: 19,
-  },
-
-  menuTextContainer: {
+  rowText: {
     flex: 1,
+    gap: 2,
   },
-
-  menuTitle: {
+  rowTitle: {
+    fontFamily: font.medium,
     fontSize: 14,
-    fontWeight: '700',
-    color: DARK,
-  },
-
-  menuSubtitle: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: GREY,
-    marginTop: 4,
-  },
-
-  chevron: {
-    fontSize: 25,
-    color: '#a0a0a0',
-    marginLeft: 2,
-  },
-
-  footer: {
-    textAlign: 'center',
-    color: GREY,
-    fontSize: 12,
     lineHeight: 18,
-    marginTop: 2,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  version: {
+  rowSubtitle: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  footer: {
+    marginTop: 32,
     textAlign: 'center',
-    color: '#aaaaaa',
-    fontSize: 11,
-    marginTop: 8,
-    marginBottom: 30,
+    fontFamily: font.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: color.muted,
+  },
+  version: {
+    marginTop: 4,
+    textAlign: 'center',
+    fontFamily: font.mono,
+    fontSize: 12,
+    lineHeight: 16,
+    color: color.muted,
   },
 });
-```

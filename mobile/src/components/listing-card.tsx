@@ -1,0 +1,112 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { Price } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
+
+export type ListingCardItem = {
+  id: number | string;
+  title: string;
+  category: string;
+  price: number | string;
+  location: string;
+};
+
+export function ListingCard({
+  item,
+  onPress,
+  showNew = false,
+}: {
+  item: ListingCardItem;
+  onPress: () => void;
+  showNew?: boolean;
+}) {
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - 24 * 2 - 12) / 2;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.card,
+        { width: cardWidth },
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.tag}>
+        <Text style={styles.category}>{item.category}</Text>
+        <Price value={item.price} />
+      </View>
+      <View style={styles.info}>
+        <Text style={styles.title} numberOfLines={1}>
+          {item.title}
+        </Text>
+        <View style={styles.meta}>
+          <Ionicons name="location-outline" size={18} color={color.muted} />
+          <Text style={styles.location} numberOfLines={1}>
+            {item.location}
+          </Text>
+          {showNew ? <Text style={styles.fresh}>New</Text> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: color.card,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    overflow: 'hidden',
+  },
+  pressed: {
+    transform: [{ scale: 0.98 }],
+  },
+  tag: {
+    backgroundColor: color.raised,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 4,
+  },
+  category: {
+    fontFamily: font.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: color.muted,
+  },
+  info: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  title: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    color: color.ink,
+    fontWeight: '500',
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  location: {
+    flex: 1,
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  fresh: {
+    fontFamily: font.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: color.muted,
+  },
+});

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none" role="img" aria-label="FelonzoBuy app icon">
+  <rect width="1024" height="1024" fill="#221c16"/>
+  <g transform="translate(184 184) scale(10.25)">
+    <path fill="#f4efe6" fill-rule="evenodd" d="M26 6h12v8H26zM8 14h48v32H8zM18 40V32a14 9 0 0 1 28 0v8H18zM4 46h56v8H4z"/>
+  </g>
+</svg>
