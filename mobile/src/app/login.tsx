@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { API_URL } from '@/constants/api';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
@@ -11,19 +11,33 @@ export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const handleLogin = async () => {
-    try {
-      const response = await fetch(`${API_URL}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      Alert.alert('Log in', 'Email and password are required');
+      return;
+    }
 
-      const data = await response.json();
+    setSubmitting(true);
+    try {
+      let response: Response;
+      try {
+        response = await fetch(`${API_URL}/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: trimmedEmail, password }),
+        });
+      } catch {
+        Alert.alert('Log in', `The server can't be reached at ${API_URL}`);
+        return;
+      }
+
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        console.error('Login failed:', data);
+        Alert.alert('Log in', data.error || 'Log in failed');
         return;
       }
 
@@ -31,8 +45,8 @@ export default function LoginScreen() {
       await SecureStore.setItemAsync('user', JSON.stringify(data.user));
 
       router.replace('/');
-    } catch (error) {
-      console.error('Network error:', error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -62,7 +76,11 @@ export default function LoginScreen() {
           onChangeText={setPassword}
           secureTextEntry
         />
-        <PrimaryButton label="Log in" onPress={handleLogin} />
+        <PrimaryButton
+          label={submitting ? 'Logging in' : 'Log in'}
+          onPress={handleLogin}
+          disabled={submitting}
+        />
         <Pressable onPress={() => router.push('/register')} style={styles.switch}>
           <Text style={styles.switchText}>
             No account yet? <Text style={styles.switchLink}>Create account</Text>

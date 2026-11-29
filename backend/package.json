@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon index.js"
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "db:check": "node db-check.js",
+    "migrate": "node migrate.js && node migrateListings.js && node migrateMessaging.js && node migrateReviews.js"
   },
   "keywords": [],
   "author": "",

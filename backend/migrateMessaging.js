@@ -25,9 +25,10 @@ CREATE TABLE IF NOT EXISTS messages (
 
 pool.query(createTables, (err) => {
   if (err) {
-    console.error('Migration failed:', err);
+    console.error('messaging migration failed:', err.code || 'error');
+    process.exitCode = 1;
   } else {
-    console.log('conversations and messages tables created successfully');
+    console.log('conversations and messages tables ready');
   }
   pool.end();
 });
