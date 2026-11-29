@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FelonzoBuy - Local Marketplace</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3f9642',
+                        primaryDark: '#327a35',
+                        primaryLight: '#eef6ee',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Mobile simulator frame shadow for desktop viewing */
+        .mobile-frame {
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-0 sm:py-6">
+
+    <div id="root" class="w-full max-w-md bg-white h-screen sm:h-[844px] sm:rounded-3xl mobile-frame flex flex-col relative overflow-hidden shadow-2xl">
+        <!-- React and Babel via CDN for single file execution -->
+    </div>
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel standalone -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Mock database for listings
+        const INITIAL_LISTINGS = [
+            {
+                id: 1,
+                title: 'Toyota Corolla 1.6 Quest',
+                price: 185000,
+                category: 'Cars',
+                location: 'Johannesburg',
+                image: 'https://images.unsplash.com/photo-1590362891991-f776e747a588?auto=format&fit=crop&w=600&q=80',
+                seller: 'Sipho M.',
+                rating: 4.8,
+                description: 'Well maintained, full service history, 120,000 km, air conditioning, electric windows, very reliable fuel saver.',
+                date: '2 hours ago'
+            },
+            {
+                id: 2,
+                title: 'Apple iPhone 14 Pro - 128GB',
+                price: 14500,
+                category: 'Tech',
+                location: 'Cape Town',
+                image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+                seller: 'Jessica B.',
+                rating: 4.9,
+                description: 'Space Black, battery health 92%, pristine condition with original box, cable and glass screen protector attached.',
+                date: '4 hours ago'
+            },
+            {
+                id: 3,
+                title: 'Modern 3-Seater Velvet Couch',
+                price: 4200,
+                category: 'Home',
+                location: 'Durban',
+                image: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=600&q=80',
+                seller: 'Thabo K.',
+                rating: 4.7,
+                description: 'Emerald green velvet sofa in immaculate condition. Super comfy foam cushions, wooden legs. Moving sale.',
+                date: '1 day ago'
+            },
+            {
+                id: 4,
+                title: 'Nike Air Jordan 1 Retro High',
+                price: 2800,
+                category: 'Fashion',
+                location: 'Pretoria',
+                image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=600&q=80',
+                seller: 'Liam D.',
+                rating: 5.0,
+                description: 'Size UK 9 / US 10. Worn twice only, authentic with proof of purchase from Archive store.',
+                date: 'Yesterday'
+            },
+            {
+                id: 5,
+                title: 'Schwab Mountain Bike 29"',
+                price: 5500,
+                category: 'Sports',
+                location: 'Sandton',
+                image: 'https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=600&q=80',
+                seller: 'David N.',
+                rating: 4.6,
+                description: 'Aluminum frame, hydraulic disc brakes, 24-speed Shimano gears. Great for trails and weekend commutes.',
+                date: '2 days ago'
+            },
+            {
+                id: 6,
+                title: 'Sony PlayStation 5 Console',
+                price: 7999,
+                category: 'Tech',
+                location: 'Centurion',
+                image: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=600&q=80',
+                seller: 'Kavita R.',
+                rating: 4.9,
+                description: 'Disc edition with 2 wireless DualSense controllers and EA Sports FC 24 included. Boxed like new.',
+                date: '3 days ago'
+            }
+        ];
+
+        const CATEGORIES = [
+            { name: 'All', icon: '✨' },
+            { name: 'Cars', icon: '🚗' },
+            { name: 'Tech', icon: '📱' },
+            { name: 'Home', icon: '🏠' },
+            { name: 'Fashion', icon: '👕' },
+            { name: 'Sports', icon: '⚽' },
+            { name: 'Books', icon: '📚' }
+        ];
+
+        const CHATS = [
+            { id: 1, name: 'Jessica B.', lastMsg: 'Is this still available?', time: '10:42 AM', unread: 2, item: 'Apple iPhone 14 Pro' },
+            { id: 2, name: 'Thabo K.', lastMsg: 'Can you take R3,800 cash today?', time: 'Yesterday', unread: 0, item: 'Modern 3-Seater Velvet Couch' },
+            { id: 3, name: 'Sipho M.', lastMsg: 'Thanks for the smooth deal!', time: '3 days ago', unread: 0, item: 'Toyota Corolla' }
+        ];
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('home'); // home, browse, sell, inbox, profile
+            const [selectedCategory, setSelectedCategory] = useState('All');
+            const [searchQuery, setSearchQuery] = useState('');
+            const [listings, setListings] = useState(INITIAL_LISTINGS);
+            const [selectedItem, setSelectedItem] = useState(null);
+            const [toastMessage, setToastMessage] = useState(null);
+
+            // Sell form state
+            const [newTitle, setNewTitle] = useState('');
+            const [newPrice, setNewPrice] = useState('');
+            const [newCategory, setNewCategory] = useState('Tech');
+            const [newLocation, setNewLocation] = useState('Johannesburg');
+            const [newDescription, setNewDescription] = useState('');
+            const [newImage, setNewImage] = useState('');
+
+            const showToast = (msg) => {
+                setToastMessage(msg);
+                setTimeout(() => setToastMessage(null), 3000);
+            };
+
+            const handleCreateListing = (e) => {
+                e.preventDefault();
+                if (!newTitle || !newPrice) {
+                    showToast('Please fill in title and price');
+                    return;
+                }
+                const newItem = {
+                    id: Date.now(),
+                    title: newTitle,
+                    price: parseFloat(newPrice),
+                    category: newCategory,
+                    location: newLocation,
+                    image: newImage || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+                    seller: 'You',
+                    rating: 5.0,
+                    description: newDescription || 'No description provided.',
+                    date: 'Just now'
+                };
+                setListings([newItem, ...listings]);
+                setNewTitle('');
+                setNewPrice('');
+                setNewDescription('');
+                setNewImage('');
+                setActiveTab('home');
+                showToast('Listing posted successfully! 🎉');
+            };
+
+            const filteredListings = listings.filter(item => {
+                const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
+                const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                                      item.location.toLowerCase().includes(searchQuery.toLowerCase());
+                return matchesCategory && matchesSearch;
+            });
+
+            return (
+                <div className="flex flex-col h-full bg-white relative select-none">
+                    
+                    {/* Toast Notification */}
+                    {toastMessage && (
+                        <div className="absolute top-16 left-1/2 transform -translate-x-1/2 z-50 bg-gray-900 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium flex items-center space-x-2 animate-bounce">
+                            <span>{toastMessage}</span>
+                        </div>
+                    )}
+
+                    {/* TOP HEADER */}
+                    <div className="flex items-center justify-between px-5 pt-12 pb-3 bg-white border-b border-gray-100 z-10">
+                        <div className="flex items-center space-x-2">
+                            <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center text-white font-bold text-lg shadow-md shadow-primary/30">
+                                F
+                            </div>
+                            <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">
+                                Felonzo<span className="text-primary">Buy</span>
+                            </h1>
+                        </div>
+                        <button 
+                            onClick={() => setActiveTab('profile')}
+                            className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-700 hover:bg-primaryLight hover:text-primary transition-colors border border-gray-200"
+                        >
+                            <i className="fa-regular fa-user text-lg"></i>
+                        </button>
+                    </div>
+
+                    {/* MAIN CONTENT AREA */}
+                    <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
+                        
+                        {/* HOME TAB */}
+                        {activeTab === 'home' && (
+                            <div className="px-5 pt-4 space-y-6">
+                                
+                                {/* Search Bar */}
+                                <div className="relative">
+                                    <span className="absolute inset-y-0 left-0 flex items-center pl-4 text-gray-400">
+                                        <i className="fa-solid fa-magnifying-glass"></i>
+                                    </span>
+                                    <input 
+                                        type="text"
+                                        placeholder="Search marketplace..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full h-12 pl-11 pr-4 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 text-sm focus:outline-none focus:border-primary focus:bg-white transition-all shadow-sm"
+                                    />
+                                    {searchQuery && (
+                                        <button 
+                                            onClick={() => setSearchQuery('')}
+                                            className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
+                                        >
+                                            <i className="fa-solid fa-xmark"></i>
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Categories */}
+                                <div>
+                                    <h2 className="text-lg font-bold text-gray-900 mb-3">Categories</h2>
+                                    <div className="flex space-x-3 overflow-x-auto no-scrollbar pb-2 -mx-5 px-5">
+                                        {CATEGORIES.map((cat) => (
+                                            <button
+                                                key={cat.name}
+                                                onClick={() => setSelectedCategory(cat.name)}
+                                                className={`flex items-center space-x-2 px-4 py-2.5 rounded-2xl whitespace-nowrap text-sm font-medium transition-all shadow-sm ${
+                                                    selectedCategory === cat.name
+                                                        ? 'bg-primary text-white shadow-md shadow-primary/30 scale-105'
+                                                        : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
+                                                }`}
+                                            >
+                                                <span>{cat.icon}</span>
+                                                <span>{cat.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Recently Listed Header */}
+                                <div className="flex items-center justify-between pt-2">
+                                    <h2 className="text-lg font-bold text-gray-900">
+                                        {selectedCategory === 'All' ? 'Recently listed' : `${selectedCategory} items`}
+                                    </h2>
+                                    <button 
+                                        onClick={() => setActiveTab('browse')}
+                                        className="text-primary font-semibold text-sm hover:underline"
+                                    >
+                                        See all
+                                    </button>
+                                </div>
+
+                                {/* Listings Grid */}
+                                {filteredListings.length === 0 ? (
+                                    <div className="text-center py-16 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                                        <i className="fa-solid fa-box-open text-4xl text-gray-300 mb-3"></i>
+                                        <p className="text-gray-600 font-medium">No items found</p>
+                                        <p className="text-gray-400 text-xs mt-1">Try searching for something else</p>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-2 gap-4 pb-4">
+                                        {filteredListings.map((item) => (
+                                            <div 
+                                                key={item.id}
+                                                onClick={() => setSelectedItem(item)}
+                                                className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col group"
+                                            >
+                                                <div className="relative h-40 bg-gray-100 overflow-hidden">
+                                                    <img 
+                                                        src={item.image} 
+                                                        alt={item.title}
+                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                        onError={(e) => { e.target.src = 'https://placehold.co/400x300/e2e8f0/64748b?text=Item'; }}
+                                                    />
+                                                    <span className="absolute top-2 right-2 bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                                        {item.category}
+                                                    </span>
+                                                </div>
+                                                <div className="p-3 flex flex-col flex-1 justify-between">
+                                                    <div>
+                                                        <p className="text-lg font-extrabold text-gray-900 tracking-tight">
+                                                            R{item.price.toLocaleString()}
+                                                        </p>
+                                                        <p className="text-xs font-medium text-gray-700 line-clamp-1 mt-0.5">
+                                                            {item.title}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-50 text-[11px] text-gray-500">
+                                                        <span className="flex items-center space-x-1">
+                                                            <i className="fa-solid fa-location-dot text-primary text-[10px]"></i>
+                                                            <span className="truncate max-w-[80px]">{item.location}</span>
+                                                        </span>
+                                                        <span>{item.date}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                            </div>
+                        )}
+
+                        {/* BROWSE TAB */}
+                        {activeTab === 'browse' && (
+                            <div className="px-5 pt-4 space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-xl font-bold text-gray-900">Explore Marketplace</h2>
+                                    <span className="text-xs font-medium bg-primaryLight text-primary px-2.5 py-1 rounded-full">
+                                        {listings.length} items live
+                                    </span>
+                                </div>
+                                <div className="relative">
+                                    <span className="absolute inset-y-0 left-0 flex items-center pl-4 text-gray-400">
+                                        <i className="fa-solid fa-magnifying-glass"></i>
+                                    </span>
+                                    <input 
+                                        type="text"
+                                        placeholder="Search cars, phones, gear..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full h-11 pl-11 pr-4 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 text-sm focus:outline-none focus:border-primary"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-4 pt-2">
+                                    {listings.map((item) => (
+                                        <div 
+                                            key={item.id}
+                                            onClick={() => setSelectedItem(item)}
+                                            className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col"
+                                        >
+                                            <div className="relative h-36 bg-gray-100">
+                                                <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                                            </div>
+                                            <div className="p-3">
+                                                <p className="text-base font-bold text-gray-900">R{item.price.toLocaleString()}</p>
+                                                <p className="text-xs text-gray-600 line-clamp-1">{item.title}</p>
+                                                <p className="text-[11px] text-gray-400 mt-1"><i className="fa-solid fa-location-dot"></i> {item.location}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* SELL TAB */}
+                        {activeTab === 'sell' && (
+                            <div className="px-5 pt-4 space-y-4">
+                                <div>
+                                    <h2 className="text-xl font-bold text-gray-900">List an Item</h2>
+                                    <p className="text-xs text-gray-500">Turn your unused items into cash instantly on FelonzoBuy.</p>
+                                </div>
+                                <form onSubmit={handleCreateListing} className="space-y-4 pt-2">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Item Title</label>
+                                        <input 
+                                            type="text"
+                                            placeholder="e.g., Mountain Bike or iPhone 13"
+                                            value={newTitle}
+                                            onChange={(e) => setNewTitle(e.target.value)}
+                                            className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary"
+                                            required
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Price (R)</label>
+                                            <input 
+                                                type="number"
+                                                placeholder="e.g. 2500"
+                                                value={newPrice}
+                                                onChange={(e) => setNewPrice(e.target.value)}
+                                                className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary"
+                                                required
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Category</label>
+                                            <select 
+                                                value={newCategory}
+                                                onChange={(e) => setNewCategory(e.target.value)}
+                                                className="w-full h-11 px-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary"
+                                            >
+                                                <option value="Cars">Cars</option>
+                                                <option value="Tech">Tech</option>
+                                                <option value="Home">Home</option>
+                                                <option value="Fashion">Fashion</option>
+                                                <option value="Sports">Sports</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Location</label>
+                                        <input 
+                                            type="text"
+                                            placeholder="e.g., Johannesburg, Sandton"
+                                            value={newLocation}
+                                            onChange={(e) => setNewLocation(e.target.value)}
+                                            className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Image URL (Optional)</label>
+                                        <input 
+                                            type="url"
+                                            placeholder="https://images.unsplash.com/..."
+                                            value={newImage}
+                                            onChange={(e) => setNewImage(e.target.value)}
+                                            className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Description</label>
+                                        <textarea 
+                                            rows="3"
+                                            placeholder="Describe condition, reason for selling..."
+                                            value={newDescription}
+                                            onChange={(e) => setNewDescription(e.target.value)}
+                                            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-primary resize-none"
+                                        ></textarea>
+                                    </div>
+                                    <button 
+                                        type="submit"
+                                        className="w-full h-12 bg-primary text-white font-bold rounded-xl shadow-lg shadow-primary/30 hover:bg-primaryDark transition-all mt-2"
+                                    >
+                                        Publish Listing
+                                    </button>
+                                </form>
+                            </div>
+                        )}
+
+                        {/* INBOX TAB */}
+                        {activeTab === 'inbox' && (
+                            <div className="px-5 pt-4 space-y-4">
+                                <h2 className="text-xl font-bold text-gray-900">Messages</h2>
+                                <div className="space-y-3">
+                                    {CHATS.map((chat) => (
+                                        <div 
+                                            key={chat.id}
+                                            onClick={() => showToast(`Opened chat with ${chat.name}`)}
+                                            className="flex items-center space-x-3 p-3 bg-gray-50 hover:bg-gray-100 rounded-2xl cursor-pointer transition-colors border border-gray-100"
+                                        >
+                                            <div className="relative w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-lg flex-shrink-0">
+                                                {chat.name[0]}
+                                                {chat.unread > 0 && (
+                                                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-white text-[10px] rounded-full flex items-center justify-center font-bold">
+                                                        {chat.unread}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between">
+                                                    <h3 className="text-sm font-bold text-gray-900 truncate">{chat.name}</h3>
+                                                    <span className="text-[10px] text-gray-400">{chat.time}</span>
+                                                </div>
+                                                <p className="text-xs text-primary font-medium truncate">Re: {chat.item}</p>
+                                                <p className="text-xs text-gray-500 truncate mt-0.5">{chat.lastMsg}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* PROFILE TAB */}
+                        {activeTab === 'profile' && (
+                            <div className="px-5 pt-4 space-y-6">
+                                <div className="flex items-center space-x-4 bg-primaryLight p-4 rounded-2xl border border-primary/20">
+                                    <div className="w-16 h-16 rounded-full bg-primary text-white flex items-center justify-center text-2xl font-bold shadow-md">
+                                        FB
+                                    </div>
+                                    <div>
+                                        <h2 className="text-lg font-bold text-gray-900">Felonzo User</h2>
+                                        <p className="text-xs text-gray-600">Member since January 2025</p>
+                                        <div className="flex items-center space-x-1 mt-1 text-amber-500 text-xs font-bold">
+                                            <i className="fa-solid fa-star"></i>
+                                            <span>5.0 (14 verified reviews)</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Account Settings</h3>
+                                    <div className="bg-gray-50 rounded-2xl border border-gray-100 divide-y divide-gray-100 overflow-hidden text-sm">
+                                        <button onClick={() => showToast('My Listings')} className="w-full flex items-center justify-between p-4 hover:bg-gray-100 text-left font-medium text-gray-700">
+                                            <span className="flex items-center space-x-3"><i className="fa-solid fa-tag text-primary w-5"></i><span>My Listings ({listings.length})</span></span>
+                                            <i className="fa-solid fa-chevron-right text-gray-300 text-xs"></i>
+                                        </button>
+                                        <button onClick={() => showToast('Saved Favorites')} className="w-full flex items-center justify-between p-4 hover:bg-gray-100 text-left font-medium text-gray-700">
+                                            <span className="flex items-center space-x-3"><i className="fa-solid fa-heart text-primary w-5"></i><span>Saved Favorites</span></span>
+                                            <i className="fa-solid fa-chevron-right text-gray-300 text-xs"></i>
+                                        </button>
+                                        <button onClick={() => showToast('Location & Radius')} className="w-full flex items-center justify-between p-4 hover:bg-gray-100 text-left font-medium text-gray-700">
+                                            <span className="flex items-center space-x-3"><i className="fa-solid fa-location-dot text-primary w-5"></i><span>Location (Johannesburg)</span></span>
+                                            <i className="fa-solid fa-chevron-right text-gray-300 text-xs"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <button onClick={() => showToast('Logged out successfully')} className="w-full h-12 bg-gray-100 text-red-600 font-bold rounded-xl text-sm hover:bg-red-50 transition-colors">
+                                    Log Out
+                                </button>
+                            </div>
+                        )}
+
+                    </div>
+
+                    {/* ITEM DETAIL MODAL */}
+                    {selectedItem && (
+                        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex flex-col justify-end animate-fadeIn">
+                            <div className="bg-white w-full rounded-t-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold bg-primaryLight text-primary px-3 py-1 rounded-full">
+                                        {selectedItem.category}
+                                    </span>
+                                    <button 
+                                        onClick={() => setSelectedItem(null)}
+                                        className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200"
+                                    >
+                                        <i className="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                                <div className="h-64 rounded-2xl overflow-hidden bg-gray-100 shadow-inner">
+                                    <img src={selectedItem.image} alt={selectedItem.title} className="w-full h-full object-cover" />
+                                </div>
+                                <div>
+                                    <h2 className="text-2xl font-extrabold text-gray-900">R{selectedItem.price.toLocaleString()}</h2>
+                                    <h3 className="text-lg font-bold text-gray-800 mt-1">{selectedItem.title}</h3>
+                                    <p className="text-xs text-gray-500 mt-0.5 flex items-center space-x-1">
+                                        <i className="fa-solid fa-location-dot text-primary"></i>
+                                        <span>{selectedItem.location}</span>
+                                        <span>•</span>
+                                        <span>Listed {selectedItem.date}</span>
+                                    </p>
+                                </div>
+
+                                <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                                    <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Seller Information</h4>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center space-x-3">
+                                            <div className="w-10 h-10 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center">
+                                                {selectedItem.seller[0]}
+                                            </div>
+                                            <div>
+                                                <p className="text-sm font-bold text-gray-900">{selectedItem.seller}</p>
+                                                <p className="text-xs text-amber-500 font-medium">★ {selectedItem.rating} Rating</p>
+                                            </div>
+                                        </div>
+                                        <button onClick={() => showToast(`Message sent to ${selectedItem.seller}!`)} className="px-4 py-2 bg-primary/10 text-primary text-xs font-bold rounded-xl hover:bg-primary/20">
+                                            Message
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Description</h4>
+                                    <p className="text-sm text-gray-700 leading-relaxed">{selectedItem.description}</p>
+                                </div>
+
+                                <div className="pt-2 pb-4">
+                                    <button 
+                                        onClick={() => {
+                                            setSelectedItem(null);
+                                            setActiveTab('inbox');
+                                            showToast(`Started chat regarding ${selectedItem.title}`);
+                                        }}
+                                        className="w-full h-12 bg-primary text-white font-bold rounded-xl shadow-lg shadow-primary/30 hover:bg-primaryDark transition-all flex items-center justify-center space-x-2"
+                                    >
+                                        <i className="fa-regular fa-comment-dots text-lg"></i>
+                                        <span>Chat with Seller</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* FIXED BOTTOM NAVIGATION BAR */}
+                    <div className="absolute bottom-0 left-0 right-0 h-20 bg-white/95 backdrop-blur-md border-t border-gray-100 flex items-center justify-around px-2 z-40 shadow-lg">
+                        <button 
+                            onClick={() => setActiveTab('home')}
+                            className={`flex flex-col items-center space-y-1 transition-all ${activeTab === 'home' ? 'text-primary scale-105 font-bold' : 'text-gray-400 hover:text-gray-600 font-medium'}`}
+                        >
+                            <i className="fa-solid fa-house text-xl"></i>
+                            <span className="text-[11px]">Home</span>
+                        </button>
+                        <button 
+                            onClick={() => setActiveTab('browse')}
+                            className={`flex flex-col items-center space-y-1 transition-all ${activeTab === 'browse' ? 'text-primary scale-105 font-bold' : 'text-gray-400 hover:text-gray-600 font-medium'}`}
+                        >
+                            <i className="fa-solid fa-layer-group text-xl"></i>
+                            <span className="text-[11px]">Browse</span>
+                        </button>
+                        <button 
+                            onClick={() => setActiveTab('sell')}
+                            className="flex flex-col items-center -top-3 relative group"
+                        >
+                            <div className="w-13 h-13 w-12 h-12 rounded-full bg-primary text-white flex items-center justify-center shadow-lg shadow-primary/40 group-hover:scale-110 transition-transform">
+                                <i className="fa-solid fa-plus text-xl"></i>
+                            </div>
+                            <span className="text-[11px] font-bold text-primary mt-1">Sell</span>
+                        </button>
+                        <button 
+                            onClick={() => setActiveTab('inbox')}
+                            className={`flex flex-col items-center space-y-1 transition-all ${activeTab === 'inbox' ? 'text-primary scale-105 font-bold' : 'text-gray-400 hover:text-gray-600 font-medium'}`}
+                        >
+                            <i className="fa-regular fa-comment text-xl"></i>
+                            <span className="text-[11px]">Inbox</span>
+                        </button>
+                        <button 
+                            onClick={() => setActiveTab('profile')}
+                            className={`flex flex-col items-center space-y-1 transition-all ${activeTab === 'profile' ? 'text-primary scale-105 font-bold' : 'text-gray-400 hover:text-gray-600 font-medium'}`}
+                        >
+                            <i className="fa-regular fa-user text-xl"></i>
+                            <span className="text-[11px]">You</span>
+                        </button>
+                    </div>
+
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
