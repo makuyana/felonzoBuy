@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { API_URL } from '@/constants/api';
 import { Field, PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -28,10 +29,6 @@ export default function SellScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const API_URL = Platform.OS === 'web'
-    ? 'http://localhost:3000'
-    : 'http://192.168.43.173:3000';
 
   const handlePublish = async () => {
     if (!title || !price) {

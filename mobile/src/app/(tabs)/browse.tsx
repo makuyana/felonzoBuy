@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ListingCard } from '@/components/listing-card';
+import { API_URL } from '@/constants/api';
 import { Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
@@ -20,10 +21,6 @@ export default function BrowseScreen() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
-
-  const API_URL = Platform.OS === 'web'
-    ? 'http://localhost:3000'
-    : 'http://192.168.43.173:3000';
 
   const fetchListings = async () => {
     try {

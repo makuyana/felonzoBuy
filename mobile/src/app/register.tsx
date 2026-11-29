@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { API_URL } from '@/constants/api';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
@@ -23,7 +24,7 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     try {
-      const response = await fetch('http://192.168.1.105:3000/register', {
+      const response = await fetch(`${API_URL}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

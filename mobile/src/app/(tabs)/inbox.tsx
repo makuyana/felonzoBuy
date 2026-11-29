@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { API_URL } from '@/constants/api';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -34,11 +35,6 @@ export default function InboxScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-
-  const API_URL =
-    Platform.OS === 'web'
-      ? 'http://localhost:3000'
-      : 'http://192.168.43.173:3000';
 
   const fetchConversations = useCallback(async () => {
     try {

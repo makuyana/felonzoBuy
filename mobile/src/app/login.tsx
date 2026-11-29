@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { API_URL } from '@/constants/api';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
@@ -13,7 +14,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     try {
-      const response = await fetch('http://192.168.1.105:3000/login', {
+      const response = await fetch(`${API_URL}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),

@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 
 import { ListingCard } from '@/components/listing-card';
+import { API_URL } from '@/constants/api';
 import { BrandLockup, Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
@@ -37,10 +37,6 @@ export default function HomeScreen() {
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-
-  const API_URL = Platform.OS === 'web'
-    ? 'http://localhost:3000'
-    : 'http://192.168.1.105:3000';
 
   const fetchListings = async () => {
     try {
