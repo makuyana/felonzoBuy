@@ -1,7 +1,10 @@
+'use no memo';
+
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ComponentProps, useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,25 +21,25 @@ const MENU = {
       icon: 'cube-outline' as const,
       title: 'My listings',
       subtitle: 'Manage products and services you advertise',
-      alert: 'My listings coming soon',
+      message: 'My listings coming soon',
     },
     {
       icon: 'bag-handle-outline' as const,
       title: 'My purchases',
       subtitle: 'View your orders and purchases',
-      alert: 'My purchases coming soon',
+      message: 'My purchases coming soon',
     },
     {
       icon: 'construct-outline' as const,
       title: 'My services',
       subtitle: 'Manage your contractor services',
-      alert: 'My services coming soon',
+      message: 'My services coming soon',
     },
     {
       icon: 'heart-outline' as const,
       title: 'Saved items',
       subtitle: 'Products and services you like',
-      alert: 'Saved items coming soon',
+      message: 'Saved items coming soon',
     },
   ],
   safety: [
@@ -44,25 +47,25 @@ const MENU = {
       icon: 'person-outline' as const,
       title: 'Personal information',
       subtitle: 'Manage your name, email and phone number',
-      alert: 'Personal information coming soon',
+      message: 'Personal information coming soon',
     },
     {
       icon: 'shield-checkmark-outline' as const,
       title: 'Identity verification',
       subtitle: 'Build trust with other marketplace users',
-      alert: 'Identity verification coming soon',
+      message: 'Identity verification coming soon',
     },
     {
       icon: 'lock-closed-outline' as const,
       title: 'Security and privacy',
       subtitle: 'Manage your account security',
-      alert: 'Security settings coming soon',
+      message: 'Security settings coming soon',
     },
     {
       icon: 'flag-outline' as const,
       title: 'Report a problem',
       subtitle: 'Report suspicious activity or a scam',
-      alert: 'Reporting system coming soon',
+      message: 'Reporting system coming soon',
     },
   ],
   help: [
@@ -70,13 +73,13 @@ const MENU = {
       icon: 'help-circle-outline' as const,
       title: 'Help centre',
       subtitle: 'Get help using FelonzoBuy',
-      alert: 'Help centre coming soon',
+      message: 'Help centre coming soon',
     },
     {
       icon: 'document-text-outline' as const,
       title: 'Terms and policies',
       subtitle: 'Read our marketplace rules',
-      alert: 'Terms and policies coming soon',
+      message: 'Terms and policies coming soon',
     },
   ],
 };
@@ -92,7 +95,7 @@ export default function ProfileScreen() {
           <Text style={styles.title}>You</Text>
           <Pressable
             accessibilityLabel="Settings"
-            onPress={() => alert('Settings coming soon')}
+            onPress={() => Alert.alert('Settings', 'Settings coming soon')}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
             <Ionicons name="settings-outline" size={18} color={color.secondary} />
@@ -146,7 +149,7 @@ type MenuItem = {
   icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   subtitle: string;
-  alert: string;
+  message: string;
 };
 
 function Section({
@@ -163,7 +166,7 @@ function Section({
         {items.map((item, index) => (
           <Pressable
             key={item.title}
-            onPress={() => alert(item.alert)}
+            onPress={() => Alert.alert(item.title, item.message)}
             style={({ pressed }) => [
               styles.row,
               index < items.length - 1 && styles.rowBorder,
