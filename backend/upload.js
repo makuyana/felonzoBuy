@@ -26,13 +26,32 @@ const upload = multer({
   },
 });
 
+async function makeSizes(filePath) {
+  const sharp = require('sharp');
+  const tmp = `${filePath}.tmp`;
+  await sharp(filePath)
+    .rotate()
+    .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
+    .toFile(tmp);
+  fs.renameSync(tmp, filePath);
+  const thumb = filePath.replace(/(\.[^.]+)$/, '_thumb$1');
+  await sharp(filePath)
+    .resize(480, 480, { fit: 'inside', withoutEnlargement: true })
+    .toFile(thumb);
+}
+
 function savePhoto(req, res) {
-  upload.single('photo')(req, res, (err) => {
+  upload.single('photo')(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ error: 'Could not save that photo' });
     }
     if (!req.file) {
       return res.status(400).json({ error: 'Choose a photo' });
+    }
+    try {
+      await makeSizes(req.file.path);
+    } catch (error) {
+      console.error('resize failed:', error.code || 'error');
     }
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });

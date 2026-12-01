@@ -17,6 +17,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
+import { ReportBox } from '@/components/report-box';
 import { BackLink, Price, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { isVerified, VerifiedMark } from '@/components/verified';
 import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
@@ -61,6 +62,7 @@ export default function ListingDetails() {
   const [full, setFull] = useState(false);
   const [offer, setOffer] = useState('');
   const [offering, setOffering] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -314,6 +316,12 @@ export default function ListingDetails() {
                   )}
                   <PrimaryButton label="Buy now" onPress={buyNow} disabled={busy || listing.status !== 'active'} />
                   <SecondaryButton label="Message seller" onPress={messageSeller} />
+                  <Pressable onPress={() => (token ? setReporting(true) : router.push('/login'))}>
+                    <Text style={styles.report}>Report listing</Text>
+                  </Pressable>
+                  {reporting && token ? (
+                    <ReportBox token={token} userId={listing.seller_id} listingId={listing.id} onClose={() => setReporting(false)} />
+                  ) : null}
                 </View>
               )}
             </View>
@@ -389,6 +397,7 @@ const styles = StyleSheet.create({
   protectText: { flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: color.ink },
   save: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36 },
   saveText: { fontFamily: font.medium, fontSize: 14, color: color.secondary, fontWeight: '500' },
+  report: { fontFamily: font.medium, fontSize: 14, color: color.accent, fontWeight: '500' },
   actions: { gap: 8 },
   offerBox: { gap: 8 },
   offerLabel: { fontFamily: font.medium, fontSize: 13, color: color.ink, fontWeight: '500' },

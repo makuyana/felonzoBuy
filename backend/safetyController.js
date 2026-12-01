@@ -1,7 +1,4 @@
-const { Pool } = require('pg');
-require('dotenv').config();
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = require('./db');
 
 async function blockUser(req, res) {
   const blockedId = req.body.user_id;
@@ -50,13 +47,25 @@ async function listBlocks(req, res) {
   }
 }
 
+const REPORT_REASONS = ['scam', 'fake_item', 'prohibited', 'harassment', 'other'];
+
 async function reportUser(req, res) {
   const reason = String(req.body.reason || '').trim();
-  if (!reason) return res.status(400).json({ error: 'Say what happened' });
+  const details = String(req.body.details || '').trim();
+  const evidence = req.body.evidence_url;
+  if (!REPORT_REASONS.includes(reason)) return res.status(400).json({ error: 'Choose a reason' });
+  if (details.length < 8) return res.status(400).json({ error: 'Add a few details' });
+  if (!req.body.user_id && !req.body.listing_id) {
+    return res.status(400).json({ error: 'Choose a person or a listing' });
+  }
+  const evidenceUrl = typeof evidence === 'string' && evidence.startsWith('/uploads/') && !evidence.includes('..')
+    ? evidence
+    : null;
   try {
     await pool.query(
-      `INSERT INTO reports (reporter_id, target_user_id, listing_id, reason) VALUES ($1, $2, $3, $4)`,
-      [req.user.id, req.body.user_id || null, req.body.listing_id || null, reason]
+      `INSERT INTO reports (reporter_id, target_user_id, listing_id, reason, details, evidence_url)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [req.user.id, req.body.user_id || null, req.body.listing_id || null, reason, details, evidenceUrl]
     );
     res.status(201).json({ ok: true });
   } catch (err) {

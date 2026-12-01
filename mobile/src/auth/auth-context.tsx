@@ -14,7 +14,13 @@ export type Account = {
   verification_status?: string | null;
   phone_verified_at?: string | null;
   id_document_url?: string | null;
+  id_document_type?: string | null;
   id_review_status?: string | null;
+  face_match_status?: string | null;
+  bank_name?: string | null;
+  bank_account_type?: string | null;
+  bank_account_last4?: string | null;
+  bank_review_status?: string | null;
   notify_messages?: boolean;
   notify_offers?: boolean;
   notify_orders?: boolean;
@@ -23,6 +29,8 @@ export type Account = {
   payout_holder?: string | null;
   payout_bank?: string | null;
   payout_account?: string | null;
+  bio?: string | null;
+  location?: string | null;
 };
 
 type AuthValue = {

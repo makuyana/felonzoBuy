@@ -1,13 +1,11 @@
 const bcrypt = require('bcrypt');
-const { Pool } = require('pg');
-require('dotenv').config();
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = require('./db');
 
 const USER_FIELDS = `id, first_name, last_name, email, phone, avatar_url, handle,
-  verification_status, phone_verified_at, id_document_url, id_review_status,
+  verification_status, phone_verified_at, id_document_type, id_review_status, face_match_status,
+  bank_name, bank_account_type, bank_account_last4, bank_review_status,
   notify_messages, notify_offers, notify_orders, show_location, message_policy,
-  payout_holder, payout_bank, payout_account, account_status, created_at`;
+  payout_holder, payout_bank, payout_account, account_status, bio, location, created_at`;
 
 function cleanHandle(value) {
   return String(value || '')

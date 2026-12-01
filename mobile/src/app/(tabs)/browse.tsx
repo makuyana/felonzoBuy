@@ -1,12 +1,15 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CardSkeleton } from '@/components/skeleton';
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
 import { API_URL } from '@/constants/api';
 import { Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
 
 type Listing = {
   id: number | string;
@@ -25,33 +28,58 @@ type Listing = {
 export default function BrowseScreen() {
   const router = useRouter();
 
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
   const [category, setCategory] = useState('All');
   const [sort, setSort] = useState<'recommended' | 'recent'>('recommended');
+  const cacheKey = `browse:${kind}:${category}:${sort}`;
+  const cached = readCache<Listing[]>(cacheKey);
+  const [listings, setListings] = useState<Listing[]>(cached || []);
+  const [loading, setLoading] = useState<boolean>(!cached);
+  const [offset, setOffset] = useState(cached?.length || 0);
+  const [hasMore, setHasMore] = useState(true);
+  const { width } = useWindowDimensions();
 
-  const fetchListings = async () => {
-    try {
-      const response = await fetch(`${API_URL}/listings`);
-
-      if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
+  const fetchListings = useCallback(async (force = false, nextOffset = 0) => {
+    const key = `browse:${kind}:${category}:${sort}`;
+    if (!force && nextOffset === 0 && isFresh(key, 20000)) {
+      const stored = readCache<Listing[]>(key);
+      if (stored) {
+        setListings(stored);
+        setOffset(stored.length);
+        setLoading(false);
+        return;
       }
-
+    }
+    try {
+      const params = new URLSearchParams({
+        limit: '24',
+        offset: String(nextOffset),
+        sort: sort === 'recommended' ? 'recommended' : 'recent',
+      });
+      if (kind !== 'all') params.set('kind', kind);
+      if (category !== 'All') params.set('category', category);
+      const response = await fetch(`${API_URL}/listings?${params.toString()}`);
+      if (!response.ok) throw new Error(`Server error: ${response.status}`);
       const data: Listing[] = await response.json();
-      setListings(data);
+      const rows = Array.isArray(data) ? data : [];
+      setHasMore(rows.length === 24);
+      setListings((current) => {
+        const next = nextOffset === 0 ? rows : [...current, ...rows];
+        if (nextOffset === 0) writeCache(key, next);
+        return next;
+      });
+      setOffset(nextOffset + rows.length);
     } catch (error) {
       console.error('Error fetching listings:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [kind, category, sort]);
 
-  useEffect(() => {
-    fetchListings();
-  }, []);
+  useFocusEffect(useCallback(() => {
+    fetchListings(false, 0);
+  }, [fetchListings]));
 
   const filteredListings = listings.filter((item) => {
     const itemKind = item.listing_kind || 'item';
@@ -107,8 +135,11 @@ export default function BrowseScreen() {
           onCategory={setCategory}
         />
 
-        {loading ? (
-          <Text style={styles.status}>Loading listings</Text>
+        {loading && listings.length === 0 ? (
+          <View style={styles.grid}>
+            <CardSkeleton width={(width - 60) / 2} />
+            <CardSkeleton width={(width - 60) / 2} />
+          </View>
         ) : ordered.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No items found</Text>
@@ -125,6 +156,11 @@ export default function BrowseScreen() {
             ))}
           </View>
         )}
+        {hasMore && listings.length > 0 ? (
+          <Pressable onPress={() => fetchListings(true, offset)} style={styles.more}>
+            <Text style={styles.sortOn}>More</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -213,6 +249,7 @@ const styles = StyleSheet.create({
   sortRow: { flexDirection: 'row', gap: 16 },
   sort: { fontFamily: font.medium, fontSize: 14, color: color.muted, fontWeight: '500' },
   sortOn: { color: color.ink },
+  more: { alignItems: 'center', paddingVertical: 16 },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

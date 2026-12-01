@@ -33,7 +33,15 @@ export function ListingPhoto({
 }) {
   const uri = mediaUrl(url);
   if (uri) {
-    return <Image source={{ uri }} style={style as StyleProp<ImageStyle>} contentFit="cover" recyclingKey={uri} />;
+    return (
+      <Image
+        source={{ uri }}
+        style={style as StyleProp<ImageStyle>}
+        contentFit="cover"
+        recyclingKey={uri}
+        cachePolicy="memory-disk"
+      />
+    );
   }
   return (
     <View style={[styles.placeholder, style]}>

@@ -1,14 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
-require('dotenv').config();
-const { loadImages } = require('./media');
+const { loadImages, absoluteUrl, preferThumb } = require('./media');
 const { scoreListing } = require('./ranking');
-const { notify } = require('./notify');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+const pool = require('./db');
 
 const uploadDir = path.join(__dirname, 'uploads');
 
@@ -26,7 +20,7 @@ const LISTING_SELECT = `
     u.last_name AS seller_last_name,
     u.avatar_url AS seller_avatar_url,
     u.handle AS seller_handle,
-    (u.phone_verified_at IS NOT NULL OR u.verification_status = 'verified') AS seller_verified,
+    (u.id_review_status = 'approved' AND u.face_match_status = 'passed') AS seller_verified,
     (SELECT url FROM listing_images WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS cover,
     (SELECT COUNT(*)::int FROM saved_items s WHERE s.listing_id = l.id) AS save_count,
     (SELECT COUNT(*)::int FROM offers o WHERE o.listing_id = l.id) AS offer_count,
@@ -90,26 +84,118 @@ async function createListing(req, res) {
   }
 }
 
+function mapCount(rows, key) {
+  return new Map(rows.map((row) => [String(row[key]), Number(row.n ?? row.average ?? 0)]));
+}
+
+async function decorateListings(rows, req) {
+  if (!rows.length) return [];
+  const ids = rows.map((row) => Number(row.id));
+  const sellerIds = [...new Set(rows.map((row) => Number(row.seller_id)).filter(Number.isFinite))];
+  const [covers, saves, offers, messages, ratings] = await Promise.all([
+    pool.query(
+      `SELECT DISTINCT ON (listing_id) listing_id, url
+       FROM listing_images WHERE listing_id = ANY($1::int[])
+       ORDER BY listing_id, position ASC, id ASC`,
+      [ids]
+    ),
+    pool.query(
+      `SELECT listing_id, COUNT(*)::int AS n FROM saved_items
+       WHERE listing_id = ANY($1::int[]) GROUP BY listing_id`,
+      [ids]
+    ),
+    pool.query(
+      `SELECT listing_id, COUNT(*)::int AS n FROM offers
+       WHERE listing_id = ANY($1::int[]) GROUP BY listing_id`,
+      [ids]
+    ),
+    pool.query(
+      `SELECT listing_id, COUNT(*)::int AS n FROM messages
+       WHERE listing_id = ANY($1::int[]) GROUP BY listing_id`,
+      [ids]
+    ),
+    sellerIds.length
+      ? pool.query(
+          `SELECT seller_id, COALESCE(ROUND(AVG(rating)::numeric, 1), 0) AS average
+           FROM reviews WHERE seller_id = ANY($1::int[]) GROUP BY seller_id`,
+          [sellerIds]
+        )
+      : Promise.resolve({ rows: [] }),
+  ]);
+  const coverMap = new Map(covers.rows.map((row) => [String(row.listing_id), preferThumb(absoluteUrl(req, row.url))]));
+  const saveMap = mapCount(saves.rows, 'listing_id');
+  const offerMap = mapCount(offers.rows, 'listing_id');
+  const messageMap = mapCount(messages.rows, 'listing_id');
+  const ratingMap = new Map(ratings.rows.map((row) => [String(row.seller_id), Number(row.average)]));
+  return rows.map((row) => {
+    const cover = coverMap.get(String(row.id)) || null;
+    return {
+      id: row.id,
+      title: row.title,
+      price: row.price,
+      price_unit: row.price_unit,
+      category: row.category,
+      location: row.location,
+      listing_kind: row.listing_kind,
+      condition: row.condition,
+      status: row.status,
+      created_at: row.created_at,
+      view_count: row.view_count,
+      seller_id: row.seller_id,
+      seller_first_name: row.seller_first_name,
+      seller_last_name: row.seller_last_name,
+      seller_avatar_url: row.seller_avatar_url,
+      seller_verified: row.seller_verified,
+      cover,
+      images: cover ? [{ url: cover }] : [],
+      save_count: saveMap.get(String(row.id)) || 0,
+      offer_count: offerMap.get(String(row.id)) || 0,
+      message_count: messageMap.get(String(row.id)) || 0,
+      seller_rating: ratingMap.get(String(row.seller_id)) || 0,
+    };
+  });
+}
+
 async function getListings(req, res) {
   try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 24, 1), 60);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const params = [];
-    let sql = `${LISTING_SELECT} FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.status = 'active'`;
+    let where = `WHERE l.status = 'active'`;
     if (req.query.kind === 'item' || req.query.kind === 'service') {
       params.push(req.query.kind);
-      sql += ` AND l.listing_kind = $${params.length}`;
+      where += ` AND l.listing_kind = $${params.length}`;
     }
     if (typeof req.query.category === 'string' && req.query.category && req.query.category !== 'All') {
       params.push(req.query.category);
-      sql += ` AND l.category = $${params.length}`;
+      where += ` AND l.category = $${params.length}`;
     }
-    sql += ` ORDER BY l.created_at DESC`;
-    const result = await pool.query(sql, params);
-    const withImages = await attachImages(result.rows, req);
-    const scored = withImages.map((listing) => ({ ...listing, score: scoreListing(listing) }));
-    if (req.query.sort === 'recommended') {
-      scored.sort((a, b) => b.score - a.score || new Date(b.created_at) - new Date(a.created_at));
+    const recommended = req.query.sort === 'recommended';
+    const windowSize = recommended ? Math.min(offset + limit + 40, 80) : limit;
+    const sqlOffset = recommended ? 0 : offset;
+    params.push(windowSize, sqlOffset);
+    const result = await pool.query(
+      `SELECT l.id, l.title, l.price, l.price_unit, l.category, l.location, l.listing_kind,
+              l.condition, l.status, l.created_at, l.view_count, l.seller_id,
+              u.first_name AS seller_first_name, u.last_name AS seller_last_name,
+              u.avatar_url AS seller_avatar_url,
+              (u.id_review_status = 'approved' AND u.face_match_status = 'passed') AS seller_verified
+       FROM listings l
+       JOIN users u ON u.id = l.seller_id
+       ${where}
+       ORDER BY l.created_at DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    );
+    let rows = (await decorateListings(result.rows, req)).map((listing) => ({
+      ...listing,
+      score: scoreListing(listing),
+    }));
+    if (recommended) {
+      rows.sort((a, b) => b.score - a.score || new Date(b.created_at) - new Date(a.created_at));
+      rows = rows.slice(offset, offset + limit);
     }
-    res.json(scored);
+    res.json(rows);
   } catch (err) {
     console.error('getListings failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });

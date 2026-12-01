@@ -3,9 +3,16 @@ import { StyleSheet, View } from 'react-native';
 
 import { color } from '@/constants/brand';
 
-export function isVerified(person?: { verified?: boolean; phone_verified_at?: string | null; verification_status?: string | null } | null) {
+export function isVerified(person?: {
+  verified?: boolean;
+  id_review_status?: string | null;
+  face_match_status?: string | null;
+} | null) {
   if (!person) return false;
-  return Boolean(person.verified || person.phone_verified_at || person.verification_status === 'verified');
+  if (person.id_review_status || person.face_match_status) {
+    return person.id_review_status === 'approved' && person.face_match_status === 'passed';
+  }
+  return Boolean(person.verified);
 }
 
 export function VerifiedMark({ size = 16 }: { size?: number }) {

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
 import { SignInGate } from '@/components/sign-in-gate';
+import { ReportBox } from '@/components/report-box';
 import { BackLink, Screen } from '@/components/ui';
 import { isVerified, VerifiedMark } from '@/components/verified';
 import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
@@ -28,6 +29,7 @@ type Offer = {
   status: string;
   buyer_id: number;
   seller_id: number;
+  buyer_name?: string | null;
   order_id?: number | null;
 };
 
@@ -52,6 +54,14 @@ function timeLabel(iso: string) {
   return new Date(iso).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
 }
 
+function looksOffPlatform(text: string) {
+  const compact = text.toLowerCase().replace(/[\s-]/g, '');
+  if (/\b(eft|cashsend|cash|e-?wallet|ewallet|capitec|fnb|absa|nedbank|standardbank|accountnumber|bankdetails)\b/.test(text.toLowerCase())) {
+    return true;
+  }
+  return /(?:\+?27|0)\d{9,10}/.test(compact);
+}
+
 function priceLabel(price: number | string, unit?: string | null) {
   if (unit === 'from') return `From ${formatRand(price)}`;
   if (unit === 'hour') return `${formatRand(price)} / hour`;
@@ -71,8 +81,11 @@ export default function ConversationScreen() {
   const [counter, setCounter] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const scroller = useRef<ScrollView>(null);
   const sentListing = useRef(false);
+  const waitRef = useRef(4000);
+  const seenCount = useRef(-1);
 
   const load = useCallback(async () => {
     if (!token || !conversationId) return;
@@ -94,13 +107,28 @@ export default function ConversationScreen() {
     }
   }, [conversationId, token]);
 
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 4000);
-    return () => clearInterval(timer);
-  }, [load]);
+  useFocusEffect(useCallback(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let alive = true;
+    const tick = async () => {
+      await load();
+      if (!alive) return;
+      timer = setTimeout(tick, waitRef.current);
+    };
+    tick();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [load]));
 
   useEffect(() => {
+    if (seenCount.current >= 0 && messages.length === seenCount.current) {
+      waitRef.current = Math.min(20000, waitRef.current + 4000);
+    } else if (seenCount.current >= 0) {
+      waitRef.current = 4000;
+    }
+    seenCount.current = messages.length;
     scroller.current?.scrollToEnd({ animated: true });
   }, [messages.length]);
 
@@ -162,7 +190,7 @@ export default function ConversationScreen() {
 
   const otherName = other ? `${other.first_name} ${other.last_name}` : params.name || 'Messages';
   let lastDay = '';
-  let lastListing = 0;
+  let lastListing = Number(listing?.id) || 0;
 
   return (
     <Screen>
@@ -176,15 +204,28 @@ export default function ConversationScreen() {
               {isVerified(other) ? <VerifiedMark size={14} /> : null}
             </View>
           </Pressable>
+          {token && (other || params.user) ? (
+            <Pressable onPress={() => setReporting((value) => !value)}>
+              <Text style={styles.report}>Report</Text>
+            </Pressable>
+          ) : null}
+          {reporting && token ? (
+            <ReportBox
+              token={token}
+              userId={Number(other?.id || params.user)}
+              listingId={listing?.id}
+              onClose={() => setReporting(false)}
+            />
+          ) : null}
           {listing ? (
             <Pressable style={styles.context} onPress={() => router.push(`/listing/${listing.id}`)}>
               {listing.image ? (
-                <Image source={{ uri: mediaUrl(listing.image) }} style={styles.contextPhoto} contentFit="cover" />
+                <Image source={{ uri: mediaUrl(listing.image) }} style={styles.contextPhoto} contentFit="cover" cachePolicy="memory-disk" />
               ) : (
                 <View style={styles.contextPhoto} />
               )}
               <View style={{ flex: 1 }}>
-                <Text style={styles.contextTitle} numberOfLines={1}>{listing.title}</Text>
+                <Text style={styles.contextTitle} numberOfLines={2}>{listing.title || 'Listing'}</Text>
                 <Text style={styles.contextPrice}>{priceLabel(listing.price, listing.price_unit)}</Text>
               </View>
             </Pressable>
@@ -201,8 +242,9 @@ export default function ConversationScreen() {
             const day = dayLabel(message.created_at);
             const showDay = day !== lastDay;
             lastDay = day;
-            const showListing = message.listing && message.listing.id !== lastListing;
-            if (message.listing) lastListing = message.listing.id;
+            const incomingListing = Number(message.listing?.id);
+            const showListing = Boolean(message.listing && incomingListing !== lastListing);
+            if (message.listing) lastListing = incomingListing;
             const mine = Number(message.sender_id) === Number(user.id);
             return (
               <View key={message.id}>
@@ -210,10 +252,10 @@ export default function ConversationScreen() {
                 {showListing && message.listing ? (
                   <Pressable style={styles.context} onPress={() => router.push(`/listing/${message.listing?.id}`)}>
                     {message.listing.image ? (
-                      <Image source={{ uri: mediaUrl(message.listing.image) }} style={styles.contextPhoto} contentFit="cover" />
+                      <Image source={{ uri: mediaUrl(message.listing.image) }} style={styles.contextPhoto} contentFit="cover" cachePolicy="memory-disk" />
                     ) : <View style={styles.contextPhoto} />}
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.contextTitle} numberOfLines={1}>{message.listing.title}</Text>
+                      <Text style={styles.contextTitle} numberOfLines={2}>{message.listing.title || 'Listing'}</Text>
                       <Text style={styles.contextPrice}>{priceLabel(message.listing.price, message.listing.price_unit)}</Text>
                     </View>
                   </Pressable>
@@ -231,9 +273,14 @@ export default function ConversationScreen() {
                     onCheckout={(orderId) => router.push(`/orders/${orderId}`)}
                   />
                 ) : (
-                  <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-                    <Text style={[styles.bubbleText, mine && styles.mineText]}>{message.content}</Text>
-                  </View>
+                  <>
+                    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+                      <Text style={[styles.bubbleText, mine && styles.mineText]}>{message.content}</Text>
+                    </View>
+                    {looksOffPlatform(message.content) ? (
+                      <Text style={styles.warn}>Pay through FelonzoBuy. Deals and payments outside the app are not covered.</Text>
+                    ) : null}
+                  </>
                 )}
                 <Text style={[styles.time, mine ? styles.timeMine : styles.timeTheirs]}>{timeLabel(message.created_at)}</Text>
               </View>
@@ -279,7 +326,7 @@ function OfferCard({
   const amount = offer.status === 'countered' && offer.counter_amount ? offer.counter_amount : offer.amount;
   return (
     <View style={[styles.offer, mine ? styles.offerMine : null]}>
-      <Text style={styles.offerKicker}>Offer</Text>
+      <Text style={styles.offerKicker}>{mine ? 'You offered' : `${offer.buyer_name || 'Buyer'} offered`}</Text>
       <Text style={styles.offerAmount}>{formatRand(amount)}</Text>
       <Text style={styles.offerStatus}>{offer.status}</Text>
       {offer.status === 'pending' && seller ? (
@@ -296,9 +343,9 @@ function OfferCard({
           <Pressable style={styles.offerNo} onPress={() => onAct(offer.id, 'decline')}><Text style={styles.offerNoText}>Decline</Text></Pressable>
         </View>
       ) : null}
-      {offer.status === 'accepted' && offer.order_id ? (
+      {offer.order_id ? (
         <Pressable style={styles.offerYes} onPress={() => onCheckout(Number(offer.order_id))}>
-          <Text style={styles.offerYesText}>{buyer ? 'Checkout' : 'View order'}</Text>
+          <Text style={styles.offerYesText}>View order</Text>
         </Pressable>
       ) : null}
     </View>
@@ -310,9 +357,11 @@ const styles = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontFamily: font.medium, fontSize: 16, color: color.ink, fontWeight: '500' },
+  report: { fontFamily: font.medium, fontSize: 13, color: color.accent, fontWeight: '500' },
+  warn: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: color.accent, marginTop: 4, marginBottom: 4, maxWidth: '80%' },
   context: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 8, borderRadius: radius.card, backgroundColor: color.raised },
   contextPhoto: { width: 48, height: 48, borderRadius: 8, backgroundColor: color.card },
-  contextTitle: { fontFamily: font.medium, fontSize: 14, color: color.ink, fontWeight: '500' },
+  contextTitle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.ink, fontWeight: '500' },
   contextPrice: { fontFamily: font.display, fontSize: 16, color: color.ink, marginTop: 2 },
   thread: { padding: 16, gap: 4, flexGrow: 1 },
   empty: { fontFamily: font.regular, fontSize: 14, color: color.secondary },

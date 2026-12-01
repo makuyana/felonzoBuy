@@ -12,6 +12,9 @@ export const API_URL = configured || 'http://localhost:3000';
 
 export function mediaUrl(url?: string | null): string {
   if (!url) return '';
+  if (url.startsWith('file:') || url.startsWith('content:') || url.startsWith('ph:') || url.startsWith('assets-library:')) {
+    return url;
+  }
   if (url.startsWith('http://') || url.startsWith('https://')) {
     try {
       const parsed = new URL(url);

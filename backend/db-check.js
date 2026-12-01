@@ -17,6 +17,8 @@ const TABLES = [
   'reports',
   'addresses',
   'phone_codes',
+  'verification_files',
+  'liveness_frames',
 ];
 
 async function main() {

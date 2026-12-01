@@ -158,6 +158,74 @@ BEGIN
   END IF;
 END $$;
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMP;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS terms_version TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMP;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS details TEXT;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence_url TEXT;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS id_document_type VARCHAR(30);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS id_document_back_url TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS selfie_url TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS face_match_status VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS popia_consent_at TIMESTAMP;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_account_type VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_account_number TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_account_last4 VARCHAR(4);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_letter_url TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_review_status VARCHAR(20) NOT NULL DEFAULT 'none';
+
+CREATE TABLE IF NOT EXISTS verification_files (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  path TEXT NOT NULL UNIQUE,
+  kind VARCHAR(40) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS liveness_frames (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS location TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS disputed_at TIMESTAMP;
+
+CREATE TABLE IF NOT EXISTS disputes (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  opened_by INTEGER NOT NULL REFERENCES users(id),
+  reason VARCHAR(40) NOT NULL,
+  description TEXT NOT NULL,
+  evidence_url TEXT,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS disputes_order_unique ON disputes (order_id);
+
+CREATE INDEX IF NOT EXISTS listings_created_at_idx ON listings (created_at DESC);
+CREATE INDEX IF NOT EXISTS listings_seller_idx ON listings (seller_id);
+CREATE INDEX IF NOT EXISTS listings_category_idx ON listings (category);
+CREATE INDEX IF NOT EXISTS listings_status_created_idx ON listings (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS listing_images_listing_idx ON listing_images (listing_id, position, id);
+CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS conversations_buyer_idx ON conversations (buyer_id);
+CREATE INDEX IF NOT EXISTS conversations_seller_idx ON conversations (seller_id);
+CREATE INDEX IF NOT EXISTS listing_views_listing_idx ON listing_views (listing_id);
+CREATE INDEX IF NOT EXISTS offers_listing_idx ON offers (listing_id);
+CREATE INDEX IF NOT EXISTS offers_buyer_idx ON offers (buyer_id);
+CREATE INDEX IF NOT EXISTS offers_seller_idx ON offers (seller_id);
+CREATE INDEX IF NOT EXISTS orders_buyer_idx ON orders (buyer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS orders_seller_idx ON orders (seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS saved_user_idx ON saved_items (user_id);
+
 CREATE TABLE IF NOT EXISTS addresses (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

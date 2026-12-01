@@ -1,6 +1,6 @@
 const express = require('express');
-const { Pool } = require('pg');
-require('dotenv').config();
+const compression = require('compression');
+const pool = require('./db');
 const { register, login, getMe, updateMe } = require('./authController');
 const verifyToken = require('./authMiddleware');
 const { optionalAuth } = require('./authMiddleware');
@@ -13,7 +13,8 @@ const cors = require('cors');
 const {createReview,  getListingReviews, getSellerReviews} = require('./reviewsController');
 const { getPublicProfile } = require('./usersController');
 const { changePassword, deleteAccount, summary, listAddresses, addAddress, deleteAddress } = require('./accountController');
-const { startPhone, confirmPhone, submitId } = require('./verificationController');
+const { startPhone, confirmPhone, submitIdentity, submitBank } = require('./verificationController');
+const { savePrivate, readPrivate } = require('./privateFiles');
 const { listNotifications, markNotificationsRead } = require('./notificationsController');
 const { createOffer, acceptOffer, declineOffer, counterOffer, listOffers } = require('./offersController');
 const { createOrder, listOrders, getOrder, payOrder, shipOrder, deliverOrder, confirmOrder, disputeOrder, cancelOrder } = require('./ordersController');
@@ -21,13 +22,16 @@ const { blockUser, unblockUser, listBlocks, reportUser } = require('./safetyCont
 
 
 const app = express();
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
 
+app.use(compression());
 app.use(cors());
 app.use(express.json());
-app.use('/uploads', express.static(uploadDir));
+app.use('/uploads', express.static(uploadDir, {
+  maxAge: '7d',
+  setHeaders(res) {
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+  },
+}));
 const PORT = process.env.PORT || 3000;
 
 app.get('/health', async (req, res) => {
@@ -57,7 +61,10 @@ app.get('/notifications', verifyToken, listNotifications);
 app.post('/notifications/read', verifyToken, markNotificationsRead);
 app.post('/verification/phone/start', verifyToken, startPhone);
 app.post('/verification/phone/confirm', verifyToken, confirmPhone);
-app.post('/verification/id', verifyToken, submitId);
+app.post('/verification/files', verifyToken, savePrivate);
+app.get('/verification/files/:name', verifyToken, readPrivate);
+app.post('/verification/identity', verifyToken, submitIdentity);
+app.post('/verification/bank', verifyToken, submitBank);
 app.post('/blocks', verifyToken, blockUser);
 app.get('/blocks', verifyToken, listBlocks);
 app.delete('/blocks/:userId', verifyToken, unblockUser);

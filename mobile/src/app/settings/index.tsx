@@ -29,7 +29,7 @@ const GROUPS = [
     rows: [
       { title: 'Safety and blocked people', href: '/settings/safety' },
       { title: 'Appearance', href: '/settings/appearance' },
-      { title: 'Help, terms, about', href: '/settings/help' },
+      { title: 'Help, terms, safety policy', href: '/settings/help' },
     ],
   },
 ];

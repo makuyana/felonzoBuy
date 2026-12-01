@@ -45,6 +45,8 @@ export default function SafetyScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <BackLink onPress={() => router.back()} />
         <Text style={styles.title}>Safety</Text>
+        <Pressable onPress={() => router.push('/settings/safety-policy')}><Text style={styles.status}>Safety policy</Text></Pressable>
+        <Pressable onPress={() => router.push('/settings/terms')}><Text style={styles.status}>Terms and conditions</Text></Pressable>
         <Pressable onPress={() => router.push('/settings/verification')}>
           <Text style={styles.status}>{isVerified(user) ? 'Verified' : 'Not verified yet'} · ID {user.id_review_status || 'none'}</Text>
         </Pressable>

@@ -1,12 +1,6 @@
-const { Pool } = require('pg');
-require('dotenv').config();
-
-const { absoluteUrl } = require('./media');
+const { absoluteUrl, preferThumb } = require('./media');
 const { notify } = require('./notify');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+const pool = require('./db');
 
 function sameId(left, right) {
   return Number(left) === Number(right);
@@ -25,7 +19,7 @@ async function isBlocked(a, b) {
 async function publicUser(id) {
   const result = await pool.query(
     `SELECT id, first_name, last_name, avatar_url, handle,
-            (phone_verified_at IS NOT NULL OR verification_status = 'verified') AS verified
+            (id_review_status = 'approved' AND face_match_status = 'passed') AS verified
      FROM users WHERE id = $1`,
     [id]
   );
@@ -194,7 +188,11 @@ async function getConversations(req, res) {
           c.buyer_id,
           c.seller_id,
           c.created_at,
+          c.buyer_read_at,
+          c.seller_read_at,
           l.title AS listing_title,
+          l.price AS listing_price,
+          l.price_unit AS listing_price_unit,
           CASE WHEN c.buyer_id = $1::int THEN c.seller_id ELSE c.buyer_id END AS other_user_id,
           CASE
             WHEN c.buyer_id = $1::int THEN seller.first_name || ' ' || seller.last_name
@@ -202,44 +200,88 @@ async function getConversations(req, res) {
           END AS other_user_name,
           CASE WHEN c.buyer_id = $1::int THEN seller.avatar_url ELSE buyer.avatar_url END AS other_avatar_url,
           CASE
-            WHEN c.buyer_id = $1::int THEN (seller.phone_verified_at IS NOT NULL OR seller.verification_status = 'verified')
-            ELSE (buyer.phone_verified_at IS NOT NULL OR buyer.verification_status = 'verified')
-          END AS other_verified,
-          l.price AS listing_price,
-          l.price_unit AS listing_price_unit,
-          (
-            SELECT url FROM listing_images
-            WHERE listing_id = l.id
-            ORDER BY position ASC, id ASC
-            LIMIT 1
-          ) AS listing_image,
-          (
-            SELECT CASE WHEN kind = 'offer' THEN 'Offer · ' || content ELSE content END
-            FROM messages WHERE conversation_id = c.id
-            ORDER BY created_at DESC LIMIT 1
-          ) AS last_message,
-          (
-            SELECT created_at FROM messages WHERE conversation_id = c.id
-            ORDER BY created_at DESC LIMIT 1
-          ) AS last_message_at,
-          (
-            SELECT COUNT(*)::int FROM messages m
-            WHERE m.conversation_id = c.id
-              AND m.sender_id <> $1::int
-              AND m.created_at > COALESCE(
-                CASE WHEN c.buyer_id = $1::int THEN c.buyer_read_at ELSE c.seller_read_at END,
-                TIMESTAMP '1970-01-01'
-              )
-          ) AS unread_count
+            WHEN c.buyer_id = $1::int THEN (seller.id_review_status = 'approved' AND seller.face_match_status = 'passed')
+            ELSE (buyer.id_review_status = 'approved' AND buyer.face_match_status = 'passed')
+          END AS other_verified
        FROM conversations c
        LEFT JOIN listings l ON l.id = c.listing_id
        JOIN users buyer ON buyer.id = c.buyer_id
        JOIN users seller ON seller.id = c.seller_id
-       WHERE c.buyer_id = $1::int OR c.seller_id = $1::int
-       ORDER BY last_message_at DESC NULLS LAST`,
+       WHERE (c.buyer_id = $1::int OR c.seller_id = $1::int)
+         AND NOT EXISTS (
+           SELECT 1 FROM blocks b
+           WHERE (b.blocker_id = $1::int AND b.blocked_id = CASE WHEN c.buyer_id = $1::int THEN c.seller_id ELSE c.buyer_id END)
+              OR (b.blocked_id = $1::int AND b.blocker_id = CASE WHEN c.buyer_id = $1::int THEN c.seller_id ELSE c.buyer_id END)
+         )
+       ORDER BY c.created_at DESC
+       LIMIT 40`,
       [req.user.id]
     );
-    res.json(result.rows.map((row) => ({ ...row, listing_image: absoluteUrl(req, row.listing_image) })));
+    const ids = result.rows.map((row) => Number(row.id));
+    const listingIds = result.rows.map((row) => Number(row.listing_id)).filter(Number.isFinite);
+    const empty = { rows: [] };
+    const [lasts, unreads, images] = ids.length
+      ? await Promise.all([
+          pool.query(
+            `SELECT DISTINCT ON (conversation_id) conversation_id, content, kind, created_at
+             FROM messages WHERE conversation_id = ANY($1::int[])
+             ORDER BY conversation_id, created_at DESC`,
+            [ids]
+          ),
+          pool.query(
+            `SELECT m.conversation_id, COUNT(*)::int AS n
+             FROM messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             WHERE m.conversation_id = ANY($1::int[])
+               AND m.sender_id <> $2::int
+               AND m.created_at > COALESCE(
+                 CASE WHEN c.buyer_id = $2::int THEN c.buyer_read_at ELSE c.seller_read_at END,
+                 TIMESTAMP '1970-01-01'
+               )
+             GROUP BY m.conversation_id`,
+            [ids, req.user.id]
+          ),
+          listingIds.length
+            ? pool.query(
+                `SELECT DISTINCT ON (listing_id) listing_id, url
+                 FROM listing_images WHERE listing_id = ANY($1::int[])
+                 ORDER BY listing_id, position ASC, id ASC`,
+                [listingIds]
+              )
+            : empty,
+        ])
+      : [empty, empty, empty];
+    const lastMap = new Map(lasts.rows.map((row) => [String(row.conversation_id), row]));
+    const unreadMap = new Map(unreads.rows.map((row) => [String(row.conversation_id), row.n]));
+    const imageMap = new Map(images.rows.map((row) => [String(row.listing_id), preferThumb(absoluteUrl(req, row.url))]));
+    const rows = result.rows.map((row) => {
+      const last = lastMap.get(String(row.id));
+      const preview = last
+        ? last.kind === 'offer'
+          ? `Offer · ${last.content}`
+          : last.content
+        : null;
+      return {
+        id: row.id,
+        listing_id: row.listing_id,
+        buyer_id: row.buyer_id,
+        seller_id: row.seller_id,
+        created_at: row.created_at,
+        listing_title: row.listing_title,
+        listing_price: row.listing_price,
+        listing_price_unit: row.listing_price_unit,
+        other_user_id: row.other_user_id,
+        other_user_name: row.other_user_name,
+        other_avatar_url: row.other_avatar_url,
+        other_verified: row.other_verified,
+        listing_image: imageMap.get(String(row.listing_id)) || null,
+        last_message: preview,
+        last_message_at: last ? last.created_at : null,
+        unread_count: unreadMap.get(String(row.id)) || 0,
+      };
+    });
+    rows.sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
+    res.json(rows);
   } catch (error) {
     console.error('getConversations failed:', error.code || 'error');
     res.status(500).json({ error: 'Internal server error' });
@@ -273,12 +315,14 @@ async function getConversationMessages(req, res) {
               o.seller_id AS offer_seller_id,
               o.listing_id AS offer_listing_id,
               o.order_id AS offer_order_id,
+              offerer.first_name AS offer_buyer_name,
               li.title AS listing_title,
               li.price AS listing_price,
               li.price_unit AS listing_price_unit,
               (SELECT url FROM listing_images WHERE listing_id = li.id ORDER BY position ASC, id ASC LIMIT 1) AS listing_image
        FROM messages m
        LEFT JOIN offers o ON o.id = m.offer_id
+       LEFT JOIN users offerer ON offerer.id = o.buyer_id
        LEFT JOIN listings li ON li.id = m.listing_id
        WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC`,
@@ -299,6 +343,7 @@ async function getConversationMessages(req, res) {
             seller_id: row.offer_seller_id,
             listing_id: row.offer_listing_id,
             order_id: row.offer_order_id,
+            buyer_name: row.offer_buyer_name,
           }
         : null,
       listing: row.listing_id

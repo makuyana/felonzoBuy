@@ -1,3 +1,13 @@
+const fs = require('fs');
+const path = require('path');
+
+function preferThumb(url) {
+  if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) return url;
+  const thumb = url.replace(/(\.[a-zA-Z0-9]+)$/, '_thumb$1');
+  const file = path.join(__dirname, 'uploads', path.basename(thumb));
+  return fs.existsSync(file) ? thumb : url;
+}
+
 function absoluteUrl(req, url) {
   if (!url || typeof url !== 'string') return url || null;
   if (/^https?:\/\//i.test(url)) return url;
@@ -39,4 +49,4 @@ async function loadImages(pool, listings, req) {
   return stampListings(listings, images.rows, req);
 }
 
-module.exports = { absoluteUrl, loadImages, stampListings };
+module.exports = { absoluteUrl, loadImages, stampListings, preferThumb };

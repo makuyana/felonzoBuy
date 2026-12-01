@@ -1,7 +1,6 @@
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +16,8 @@ import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
 import { API_URL, authHeaders } from '@/constants/api';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
+import { Skeleton } from '@/components/skeleton';
 
 type Conversation = {
   id: number;
@@ -39,12 +40,18 @@ export default function InboxScreen() {
   const router = useRouter();
   const { user, token, ready } = useAuth();
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedInbox = readCache<Conversation[]>('inbox');
+  const [conversations, setConversations] = useState<Conversation[]>(cachedInbox || []);
+  const [loading, setLoading] = useState(!cachedInbox);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchConversations = useCallback(async () => {
+  const fetchConversations = useCallback(async (force = false) => {
+    if (!force && isFresh('inbox', 15000)) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       setError('');
 
@@ -63,8 +70,9 @@ export default function InboxScreen() {
       }
 
       const data: Conversation[] = await response.json();
-
-      setConversations(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : [];
+      writeCache('inbox', rows);
+      setConversations(rows);
     } catch (err) {
       console.error('Error fetching conversations:', err);
       setError(
@@ -78,13 +86,13 @@ export default function InboxScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchConversations();
+      fetchConversations(false);
     }, [fetchConversations]),
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchConversations();
+    fetchConversations(true);
   };
 
   const formatTime = (isoString: string | null) => {
@@ -129,10 +137,10 @@ export default function InboxScreen() {
       >
         <Text style={styles.title}>Messages</Text>
 
-        {loading ? (
+        {loading && conversations.length === 0 ? (
           <View style={styles.loading}>
-            <ActivityIndicator color={color.muted} />
-            <Text style={styles.status}>Loading messages</Text>
+            <Skeleton style={{ width: '100%', height: 64, borderRadius: 12 }} />
+            <Skeleton style={{ width: '100%', height: 64, borderRadius: 12 }} />
           </View>
         ) : error ? (
           <View style={styles.empty}>
@@ -142,7 +150,7 @@ export default function InboxScreen() {
               label="Try again"
               onPress={() => {
                 setLoading(true);
-                fetchConversations();
+                fetchConversations(true);
               }}
             />
           </View>

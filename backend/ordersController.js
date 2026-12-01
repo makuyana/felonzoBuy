@@ -1,7 +1,8 @@
 const { notify } = require('./notify');
 const { assertNoCardData, startCheckout, providers } = require('./payments');
-const { pool } = require('./messagingController');
 const { absoluteUrl } = require('./media');
+const pool = require('./db');
+const { TERMS_VERSION } = require('./terms');
 
 const FLOW = {
   pending_payment: ['paid_held', 'cancelled'],
@@ -26,8 +27,16 @@ async function present(req, order) {
     [order.listing_id, order.seller_id, order.buyer_id]
   );
   const row = listing.rows[0] || null;
+  let dispute = null;
+  try {
+    const disputeResult = await pool.query(`SELECT * FROM disputes WHERE order_id = $1`, [order.id]);
+    dispute = disputeResult.rows[0] || null;
+  } catch (err) {
+    if (err.code !== '42P01') throw err;
+  }
   return {
     ...order,
+    dispute,
     providers: Object.values(providers).map((item) => ({ id: item.id, name: item.name, ready: item.ready })),
     mode: 'test',
     listing: row ? { ...row, image: absoluteUrl(req, row.image) } : null,
@@ -118,10 +127,15 @@ async function payOrder(req, res) {
       return res.status(403).json({ error: 'Only the buyer pays' });
     }
     if (!canMove(order, 'paid_held')) return res.status(400).json({ error: 'This order is not waiting for payment' });
+    if (!req.body.accept_terms) {
+      return res.status(400).json({ error: 'Accept the terms and safety policy before paying' });
+    }
     const checkout = await startCheckout({ order, method: req.body.method || 'test' });
     const updated = await pool.query(
-      `UPDATE orders SET status = 'paid_held', paid_at = NOW() WHERE id = $1 RETURNING *`,
-      [order.id]
+      `UPDATE orders
+       SET status = 'paid_held', paid_at = NOW(), terms_version = $2, terms_accepted_at = NOW()
+       WHERE id = $1 RETURNING *`,
+      [order.id, TERMS_VERSION]
     );
     await notify(pool, order.seller_id, {
       kind: 'order',
@@ -141,6 +155,7 @@ async function shipOrder(req, res) {
   const carrier = String(req.body.carrier || '').trim();
   const tracking = String(req.body.tracking_code || '').trim();
   if (!carrier) return res.status(400).json({ error: 'Choose a courier' });
+  if (!tracking) return res.status(400).json({ error: 'Add a tracking code' });
   try {
     const { order, error } = await loadOrder(req.params.id, req.user.id);
     if (error) return res.status(error.status).json({ error: error.message });
@@ -217,26 +232,68 @@ async function confirmOrder(req, res) {
   }
 }
 
+const DISPUTE_REASONS = {
+  not_received: 'Not received',
+  not_as_described: 'Not as described',
+  damaged: 'Damaged',
+  other: 'Other',
+};
+
 async function disputeOrder(req, res) {
   const reason = String(req.body.reason || '').trim();
-  if (!reason) return res.status(400).json({ error: 'Say what went wrong' });
+  const description = String(req.body.description || '').trim();
+  const evidence = req.body.evidence_url;
+  if (!DISPUTE_REASONS[reason]) return res.status(400).json({ error: 'Choose a reason' });
+  if (description.length < 8) return res.status(400).json({ error: 'Describe what happened' });
+  const evidenceUrl = typeof evidence === 'string' && evidence.startsWith('/uploads/') && !evidence.includes('..')
+    ? evidence
+    : null;
   try {
     const { order, error } = await loadOrder(req.params.id, req.user.id);
     if (error) return res.status(error.status).json({ error: error.message });
+    if (order.status === 'disputed') return res.status(409).json({ error: 'This order is already disputed' });
     if (!canMove(order, 'disputed')) return res.status(400).json({ error: 'This order cannot be disputed' });
+    const existing = await pool.query(`SELECT id FROM disputes WHERE order_id = $1`, [order.id]);
+    if (existing.rows.length) return res.status(409).json({ error: 'This order is already disputed' });
+    await pool.query(
+      `INSERT INTO disputes (order_id, opened_by, reason, description, evidence_url)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [order.id, req.user.id, reason, description, evidenceUrl]
+    );
     const updated = await pool.query(
-      `UPDATE orders SET status = 'disputed', dispute_reason = $1 WHERE id = $2 RETURNING *`,
-      [reason, order.id]
+      `UPDATE orders
+       SET status = 'disputed', dispute_reason = $1, disputed_at = NOW()
+       WHERE id = $2 RETURNING *`,
+      [`${DISPUTE_REASONS[reason]}: ${description}`, order.id]
     );
     const other = Number(order.buyer_id) === Number(req.user.id) ? order.seller_id : order.buyer_id;
+    const label = DISPUTE_REASONS[reason];
+    try {
+      const convo = await pool.query(
+        `SELECT id FROM conversations
+         WHERE LEAST(buyer_id, seller_id) = LEAST($1::int, $2::int)
+           AND GREATEST(buyer_id, seller_id) = GREATEST($1::int, $2::int)`,
+        [order.buyer_id, order.seller_id]
+      );
+      if (convo.rows[0]) {
+        await pool.query(
+          `INSERT INTO messages (conversation_id, sender_id, content, listing_id, kind)
+           VALUES ($1, $2, $3, $4, 'system')`,
+          [convo.rows[0].id, req.user.id, `Dispute opened: ${label}. ${description}`, order.listing_id]
+        );
+      }
+    } catch (err) {
+      console.error('dispute message failed:', err.code || 'error');
+    }
     await notify(pool, other, {
       kind: 'order',
       title: 'Order disputed',
-      body: reason.slice(0, 140),
+      body: `${label}. Payment stays held.`,
       href: `/orders/${order.id}`,
     });
     res.json(await present(req, updated.rows[0]));
   } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'This order is already disputed' });
     console.error('disputeOrder failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });
   }

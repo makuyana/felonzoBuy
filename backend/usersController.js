@@ -1,16 +1,14 @@
-const { Pool } = require('pg');
-require('dotenv').config();
 const { loadImages } = require('./media');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+const pool = require('./db');
 
 async function getPublicProfile(req, res) {
   try {
     const userResult = await pool.query(
-      `SELECT id, first_name, last_name, avatar_url, handle, created_at, show_location,
-              (phone_verified_at IS NOT NULL OR verification_status = 'verified') AS verified
+      `SELECT id, first_name, last_name, avatar_url, handle, bio,
+              CASE WHEN show_location THEN location ELSE NULL END AS location,
+              created_at, show_location,
+              (id_review_status = 'approved' AND face_match_status = 'passed') AS verified,
+              (phone_verified_at IS NOT NULL) AS phone_verified
        FROM users WHERE id = $1 AND account_status IS DISTINCT FROM 'deleted'`,
       [req.params.id]
     );

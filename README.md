@@ -34,6 +34,14 @@ Home and Browse can sort by a score from `backend/ranking.js`:
 
 Recently listed stays as its own sort, newest first. The owner’s own opens do not count as views, and the same person or device counts once per day.
 
+## Identity check
+
+The live selfie is required after the identity document. `backend/faceMatch.js` is the provider slot. Test mode stores the document and the liveness frames privately and leaves the check pending review. The ID badge appears only when the document is approved and the face match is passed.
+
+Providers to plug in later, including ones that can work for South Africa: Smile ID, VerifyNow, Onfido, and AWS Rekognition. A Department of Home Affairs or HANIS lookup has to go through a provider licensed for that data.
+
+Selfies and identity documents are not served from public `/uploads`. They are kept while the account is open and while a dispute or the law requires, then deleted. POPIA consent is stored with the submission. Bank account numbers are stored for a future bank-verification API and only the last four digits are returned. Card numbers are rejected.
+
 ```bash
 cd backend
 npm install

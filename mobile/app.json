@@ -34,7 +34,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FelonzoBuy uses photos you choose for listings."
+          "photosPermission": "FelonzoBuy uses photos you choose for listings and your profile.",
+          "cameraPermission": "FelonzoBuy uses the camera for your profile photo."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FelonzoBuy uses the front camera for a live selfie check.",
+          "recordAudioAndroid": false
         }
       ]
     ],

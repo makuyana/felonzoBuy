@@ -1,5 +1,6 @@
 const { notify } = require('./notify');
-const { findOrCreatePair, assertCanMessage, pool } = require('./messagingController');
+const { findOrCreatePair, assertCanMessage } = require('./messagingController');
+const pool = require('./db');
 
 function money(value) {
   const amount = Number(value);

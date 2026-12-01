@@ -26,6 +26,7 @@ export function Avatar({
         source={{ uri: mediaUrl(url) }}
         style={{ width: size, height: size, borderRadius: 12, backgroundColor: color.accent }}
         contentFit="cover"
+        cachePolicy="memory-disk"
       />
     );
   }

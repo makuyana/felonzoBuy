@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import {
   Pressable,
   ScrollView,
@@ -10,12 +11,14 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { CardSkeleton } from '@/components/skeleton';
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
 import { ListingPhoto } from '@/components/listing-photo';
 import { API_URL, authHeaders } from '@/constants/api';
 import { BrandLockup, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
 
 type Listing = {
   id: number | string;
@@ -35,46 +38,51 @@ export default function HomeScreen() {
   const router = useRouter();
   const { token } = useAuth();
 
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState<boolean>(true);
   const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
   const [category, setCategory] = useState('All');
+  const cacheKey = `home:${kind}:${category}`;
+  const cached = readCache<Listing[]>(cacheKey);
+  const [listings, setListings] = useState<Listing[]>(cached || []);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState<boolean>(!cached);
+  const { width } = useWindowDimensions();
 
-  const fetchListings = async () => {
+  const fetchListings = useCallback(async (force = false) => {
+    const key = `home:${kind}:${category}`;
+    if (!force && isFresh(key, 20000)) {
+      const stored = readCache<Listing[]>(key);
+      if (stored) setListings(stored);
+      setLoading(false);
+      return;
+    }
     try {
-      const response = await fetch(`${API_URL}/listings`);
-
-      if (!response.ok) {
-        throw new Error(
-          `Server error: ${response.status}`
-        );
-      }
-
+      const params = new URLSearchParams({ limit: '24' });
+      if (kind !== 'all') params.set('kind', kind);
+      if (category !== 'All') params.set('category', category);
+      const response = await fetch(`${API_URL}/listings?${params.toString()}`);
+      if (!response.ok) throw new Error(`Server error: ${response.status}`);
       const data: Listing[] = await response.json();
-
-      setListings(data);
+      const rows = Array.isArray(data) ? data : [];
+      writeCache(key, rows);
+      setListings(rows);
     } catch (error) {
       console.error('Error fetching listings:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [kind, category]);
 
-  useEffect(() => {
-    fetchListings();
-  }, []);
-
-  useEffect(() => {
-    if (!token) {
-      setUnread(0);
-      return;
-    }
+  useFocusEffect(useCallback(() => {
+    fetchListings(false);
+    if (!token || isFresh('unread', 20000)) return;
     fetch(`${API_URL}/notifications`, { headers: authHeaders(token) })
       .then((response) => response.json())
-      .then((data) => setUnread(Number(data.unread) || 0))
+      .then((data) => {
+        writeCache('unread', data);
+        setUnread(Number(data.unread) || 0);
+      })
       .catch(() => {});
-  }, [token]);
+  }, [fetchListings, token]));
 
   const visible = listings.filter((item) => {
     const itemKind = item.listing_kind || 'item';
@@ -162,8 +170,11 @@ export default function HomeScreen() {
             <Text style={styles.seeAll}>See all</Text>
           </Pressable>
         </View>
-        {loading ? (
-          <Text style={styles.status}>Loading listings</Text>
+        {loading && listings.length === 0 ? (
+          <View style={styles.grid}>
+            <CardSkeleton width={(width - 60) / 2} />
+            <CardSkeleton width={(width - 60) / 2} />
+          </View>
         ) : recommended.length === 0 ? (
           <Text style={styles.status}>No listings yet</Text>
         ) : (

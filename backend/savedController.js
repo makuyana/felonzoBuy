@@ -1,11 +1,6 @@
-const { Pool } = require('pg');
-require('dotenv').config();
 const { loadImages } = require('./media');
 const { notify } = require('./notify');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+const pool = require('./db');
 
 async function saveListing(req, res) {
   const listingId = req.body.listing_id;

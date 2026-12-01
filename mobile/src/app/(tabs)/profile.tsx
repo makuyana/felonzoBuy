@@ -93,6 +93,11 @@ export default function ProfileScreen() {
               </View>
               <Text style={styles.handle} numberOfLines={1}>@{user.handle || user.email.split('@')[0]}</Text>
               <Text style={styles.email} numberOfLines={1}>{user.email}</Text>
+              <Text style={styles.levels} numberOfLines={2}>
+                Phone {user.phone_verified_at ? 'verified' : 'not verified'}
+                {' · '}ID {user.id_review_status === 'approved' && user.face_match_status === 'passed' ? 'verified' : user.face_match_status === 'pending' || user.id_review_status === 'pending' ? 'in review' : 'not verified'}
+                {' · '}Bank {user.bank_review_status === 'approved' ? 'verified' : user.bank_review_status === 'pending' ? 'in review' : 'not verified'}
+              </Text>
               <Pressable onPress={() => router.push(`/users/${user.id}`)}>
                 <Text style={styles.link}>View profile</Text>
               </Pressable>
@@ -157,6 +162,7 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink, fontWeight: '500' },
   handle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.secondary, fontWeight: '500' },
   email: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.muted },
+  levels: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: color.secondary, marginTop: 4 },
   link: { fontFamily: font.medium, fontSize: 14, color: color.accent, fontWeight: '500', marginTop: 4 },
   signedOut: { gap: 12 },
   tiles: { gap: 8, paddingRight: 8 },

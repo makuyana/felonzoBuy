@@ -1,18 +1,17 @@
 const bcrypt = require('bcrypt');
-const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
-require('dotenv').config();
 const { USER_FIELDS, cleanHandle } = require('./accountController');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
+const pool = require('./db');
+const { TERMS_VERSION } = require('./terms');
 
 async function register(req, res) {
   const { first_name, last_name, email, phone, password } = req.body;
 
   if (!first_name || !last_name || !email || !password) {
     return res.status(400).json({ error: 'Missing required fields' });
+  }
+  if (!req.body.accept_terms) {
+    return res.status(400).json({ error: 'Accept the terms and safety policy to create an account' });
   }
 
   try {
@@ -26,7 +25,10 @@ async function register(req, res) {
     );
     const created = result.rows[0];
     const slug = String(email).split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
-    await pool.query(`UPDATE users SET handle = $1 WHERE id = $2`, [`${slug}${created.id}`, created.id]);
+    await pool.query(
+      `UPDATE users SET handle = $1, terms_version = $2, terms_accepted_at = NOW() WHERE id = $3`,
+      [`${slug}${created.id}`, TERMS_VERSION, created.id]
+    );
 
     res.status(201).json({ ...created, handle: `${slug}${created.id}` });
   } catch (err) {
@@ -129,6 +131,13 @@ async function updateMe(req, res) {
   if (handleProvided && handle.length < 3) {
     return res.status(400).json({ error: 'Handle needs at least 3 letters or numbers' });
   }
+  const bioProvided = Object.prototype.hasOwnProperty.call(req.body, 'bio');
+  const locationProvided = Object.prototype.hasOwnProperty.call(req.body, 'location');
+  const bio = String(req.body.bio || '').trim().slice(0, 280);
+  const place = String(req.body.location || '').trim().slice(0, 80);
+  if (bioProvided && String(req.body.bio || '').trim().length > 280) {
+    return res.status(400).json({ error: 'Bio can be 280 characters' });
+  }
 
   try {
     const result = await pool.query(
@@ -144,8 +153,10 @@ async function updateMe(req, res) {
            payout_holder = CASE WHEN $13 THEN $14 ELSE payout_holder END,
            payout_bank = CASE WHEN $13 THEN $15 ELSE payout_bank END,
            payout_account = CASE WHEN $13 THEN $16 ELSE payout_account END,
+           bio = CASE WHEN $18 THEN $19 ELSE bio END,
+           location = CASE WHEN $20 THEN $21 ELSE location END,
            updated_at = NOW()
-       WHERE id = $17
+       WHERE id = $22
        RETURNING ${USER_FIELDS}`,
       [
         first_name,
@@ -164,6 +175,10 @@ async function updateMe(req, res) {
         String(req.body.payout_holder || '').trim() || null,
         String(req.body.payout_bank || '').trim() || null,
         String(req.body.payout_account || '').trim() || null,
+        bioProvided,
+        bio || null,
+        locationProvided,
+        place || null,
         req.user.id,
       ]
     );
