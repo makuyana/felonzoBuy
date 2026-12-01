@@ -1,9 +1,12 @@
 const express = require('express');
 const { Pool } = require('pg');
 require('dotenv').config();
-const { register, login } = require('./authController');
+const { register, login, getMe, updateMe } = require('./authController');
 const verifyToken = require('./authMiddleware');
-const { createListing, getListings, getListingById, deleteListing, updateListing } = require('./listingController');
+const { optionalAuth } = require('./authMiddleware');
+const { createListing, getListings, getListingById, deleteListing, updateListing, getMyListings, markSold, getMyPurchases } = require('./listingController');
+const { saveListing, unsaveListing, getSaved } = require('./savedController');
+const { savePhoto, uploadDir } = require('./upload');
 const {startConversation, sendMessage, getConversations, getConversationMessages} = require('./messagingController');
 const cors = require('cors');
 
@@ -17,6 +20,7 @@ const pool = new Pool({
 
 app.use(cors());
 app.use(express.json());
+app.use('/uploads', express.static(uploadDir));
 const PORT = process.env.PORT || 3000;
 
 app.get('/health', async (req, res) => {
@@ -34,15 +38,23 @@ app.post('/register', register);
 app.post('/login', login);
 
 
-app.get('/me', verifyToken, (req, res) => {
-  res.json({ message: 'You are authenticated', user: req.user });
-});
+app.get('/me', verifyToken, getMe);
+app.patch('/me', verifyToken, updateMe);
+app.get('/me/listings', verifyToken, getMyListings);
+app.get('/me/purchases', verifyToken, getMyPurchases);
+app.get('/me/saved', verifyToken, getSaved);
+
+app.post('/uploads', verifyToken, savePhoto);
+app.post('/saved', verifyToken, saveListing);
+app.delete('/saved/:listingId', verifyToken, unsaveListing);
 
 app.post('/listings', verifyToken, createListing);
 
 app.get('/listings', getListings);
 
-app.get('/listings/:id', getListingById);
+app.post('/listings/:id/sold', verifyToken, markSold);
+
+app.get('/listings/:id', optionalAuth, getListingById);
 
 app.delete('/listings/:id', verifyToken, deleteListing);
 

@@ -9,3 +9,16 @@
 const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/$/, '');
 
 export const API_URL = configured || 'http://localhost:3000';
+
+export function mediaUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${API_URL}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
+export function authHeaders(token: string | null, json = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (json) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}

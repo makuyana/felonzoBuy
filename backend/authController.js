@@ -44,7 +44,7 @@ async function login(req, res) {
 
   try {
     const result = await pool.query(
-      `SELECT id, first_name, last_name, email, password_hash FROM users WHERE email = $1`,
+      `SELECT id, first_name, last_name, email, phone, password_hash FROM users WHERE email = $1`,
       [email]
     );
 
@@ -67,7 +67,13 @@ async function login(req, res) {
 
         res.json({
         token,
-        user: { id: user.id, first_name: user.first_name, last_name: user.last_name, email: user.email }
+        user: {
+          id: user.id,
+          first_name: user.first_name,
+          last_name: user.last_name,
+          email: user.email,
+          phone: user.phone,
+        }
         });
   } catch (err) {
     console.error(err);
@@ -76,4 +82,47 @@ async function login(req, res) {
 }
 
   
-module.exports = { register, login };
+async function getMe(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT id, first_name, last_name, email, phone FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('getMe failed:', err.code || 'error');
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+}
+
+async function updateMe(req, res) {
+  const first_name = String(req.body.first_name || '').trim();
+  const last_name = String(req.body.last_name || '').trim();
+  const phone = String(req.body.phone || '').trim();
+
+  if (!first_name || !last_name) {
+    return res.status(400).json({ error: 'First name and last name are required' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET first_name = $1, last_name = $2, phone = $3, updated_at = NOW()
+       WHERE id = $4
+       RETURNING id, first_name, last_name, email, phone`,
+      [first_name, last_name, phone || null, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('updateMe failed:', err.code || 'error');
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+}
+
+module.exports = { register, login, getMe, updateMe };

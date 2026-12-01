@@ -19,4 +19,18 @@ function verifyToken(req, res, next) {
   }
 }
 
+function optionalAuth(req, _res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  try {
+    req.user = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+  } catch {
+    req.user = null;
+  }
+  next();
+}
+
 module.exports = verifyToken;
+module.exports.optionalAuth = optionalAuth;

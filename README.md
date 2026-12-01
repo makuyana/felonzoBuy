@@ -17,15 +17,21 @@ npm run db:check
 npm start
 ```
 
-Put your real `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. `npm run db:check` prints whether the database connected and whether the users, listings, conversations, messages and reviews tables exist. It does not print the URL. `npm run migrate` is safe to run again.
+Put your real `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. `npm run db:check` prints whether the database connected and whether the tables exist. It does not print the URL.
 
-App, in Expo Go. Create `mobile/.env` with your computer's LAN address from `ipconfig`:
+After you pull, run migrate again. It is safe to repeat. It also adds listing photos, saved items, orders, and the item or service columns.
+
+```bash
+cd backend
+npm install
+npm run migrate
+```
+
+App, in Expo Go. The phone and the PC must stay on the same Wi-Fi, and Windows Firewall must allow port 3000. Create `mobile/.env` with your computer's LAN address from `ipconfig`. `localhost` is the phone itself.
 
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.1.20:3000
 ```
-
-`localhost` is the phone itself, so Expo Go cannot use it to reach the PC.
 
 ```bash
 cd mobile

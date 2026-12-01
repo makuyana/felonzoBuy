@@ -1,9 +1,7 @@
 import { useRouter, useFocusEffect } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,7 +10,9 @@ import {
   View,
 } from 'react-native';
 
-import { API_URL } from '@/constants/api';
+import { useAuth } from '@/auth/auth-context';
+import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
+import { API_URL, authHeaders } from '@/constants/api';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -30,6 +30,7 @@ type Conversation = {
 
 export default function InboxScreen() {
   const router = useRouter();
+  const { user, token, ready } = useAuth();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,23 +41,14 @@ export default function InboxScreen() {
     try {
       setError('');
 
-      const token =
-        Platform.OS === 'web'
-          ? null
-          : await SecureStore.getItemAsync('token');
-
-      if (Platform.OS !== 'web' && !token) {
+      if (!token) {
         setConversations([]);
-        setError('Please log in to view your messages.');
         return;
       }
 
       const response = await fetch(`${API_URL}/conversations`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: authHeaders(token),
       });
 
       if (!response.ok) {
@@ -75,7 +67,7 @@ export default function InboxScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [API_URL]);
+  }, [token]);
 
   useFocusEffect(
     useCallback(() => {
@@ -101,12 +93,21 @@ export default function InboxScreen() {
     });
   };
 
-  const openConversation = (_conversationId: number) => {
-    router.push({
-      pathname: '/conversation/[id]' as never,
-      params: { id: '123' },
-    });
+  const openConversation = (chat: Conversation) => {
+    router.push(
+      `/conversations/${chat.id}?name=${encodeURIComponent(chat.other_user_name)}&listing=${encodeURIComponent(chat.listing_title)}`,
+    );
   };
+
+  if (!ready) return <Screen />;
+  if (!user) {
+    return (
+      <SignInGate
+        title="Sign in to read messages"
+        body="Conversations about a listing stay with your account."
+      />
+    );
+  }
 
   return (
     <Screen>
@@ -137,12 +138,7 @@ export default function InboxScreen() {
             />
           </View>
         ) : conversations.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptyBody}>
-              Start a conversation from a listing
-            </Text>
-          </View>
+          <EmptyPanel title="No messages yet" body="Start a conversation from a listing." />
         ) : (
           <View style={styles.list}>
             {conversations.map((chat, index) => (
@@ -153,7 +149,7 @@ export default function InboxScreen() {
                   index < conversations.length - 1 && styles.rowBorder,
                   pressed && styles.pressed,
                 ]}
-                onPress={() => openConversation(chat.id)}
+                onPress={() => openConversation(chat)}
               >
                 <View style={styles.avatar}>
                   <Text style={styles.avatarLetter}>

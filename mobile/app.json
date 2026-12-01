@@ -30,7 +30,13 @@
           "imageWidth": 88
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FelonzoBuy uses photos you choose for listings."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

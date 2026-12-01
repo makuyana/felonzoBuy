@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import {
   Alert,
@@ -12,12 +11,14 @@ import {
   View,
 } from 'react-native';
 
+import { useAuth } from '@/auth/auth-context';
 import { API_URL } from '@/constants/api';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { login } = useAuth();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -68,20 +69,7 @@ export default function RegisterScreen() {
       }
 
       try {
-        const loginResponse = await fetch(`${API_URL}/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: trimmedEmail, password }),
-        });
-        const loginData = await loginResponse.json().catch(() => ({}));
-
-        if (!loginResponse.ok || !loginData.token) {
-          router.replace('/login');
-          return;
-        }
-
-        await SecureStore.setItemAsync('token', loginData.token);
-        await SecureStore.setItemAsync('user', JSON.stringify(loginData.user));
+        await login(trimmedEmail, password);
         router.replace('/');
       } catch {
         router.replace('/login');

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Price } from '@/components/ui';
+import { mediaUrl } from '@/constants/api';
 import { color, font, radius } from '@/constants/brand';
 
 export type ListingCardItem = {
@@ -10,6 +12,8 @@ export type ListingCardItem = {
   category: string;
   price: number | string;
   location: string;
+  price_unit?: string | null;
+  images?: { url: string }[];
 };
 
 export function ListingCard({
@@ -23,6 +27,7 @@ export function ListingCard({
 }) {
   const { width } = useWindowDimensions();
   const cardWidth = (width - 24 * 2 - 12) / 2;
+  const photo = item.images?.[0]?.url;
 
   return (
     <Pressable
@@ -34,9 +39,12 @@ export function ListingCard({
         pressed && styles.pressed,
       ]}
     >
+      {photo ? (
+        <Image source={{ uri: mediaUrl(photo) }} style={styles.photo} contentFit="cover" />
+      ) : null}
       <View style={styles.tag}>
         <Text style={styles.category}>{item.category}</Text>
-        <Price value={item.price} />
+        <Price value={item.price} unit={item.price_unit} />
       </View>
       <View style={styles.info}>
         <Text style={styles.title} numberOfLines={1}>
@@ -64,6 +72,11 @@ const styles = StyleSheet.create({
   },
   pressed: {
     transform: [{ scale: 0.98 }],
+  },
+  photo: {
+    width: '100%',
+    height: 128,
+    backgroundColor: color.raised,
   },
   tag: {
     backgroundColor: color.raised,

@@ -19,7 +19,7 @@ export function Screen({
   children,
   style,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   style?: ViewStyle;
 }) {
   const insets = useSafeAreaInsets();
@@ -72,11 +72,15 @@ export function SearchField({
 
 export function Price({
   value,
+  unit,
   size = 22,
 }: {
   value: number | string;
+  unit?: string | null;
   size?: number;
 }) {
+  const amount = formatRand(value);
+  const label = unit === 'from' ? `From ${amount}` : unit === 'hour' ? `${amount} / hour` : amount;
   return (
     <View>
       <Text
@@ -85,7 +89,7 @@ export function Price({
           { fontSize: size, lineHeight: size + 4 },
         ]}
       >
-        {formatRand(value)}
+        {label}
       </Text>
       <View style={styles.stitch} />
     </View>

@@ -9,20 +9,29 @@ import {
   View,
 } from 'react-native';
 
+import { useAuth } from '@/auth/auth-context';
 import { ListingCard } from '@/components/listing-card';
 import { API_URL } from '@/constants/api';
+import { ITEM_CATEGORIES, SERVICE_CATEGORIES } from '@/constants/catalog';
 import { BrandLockup, Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
-const CATEGORIES = [
-  { name: 'All', icon: 'grid-outline' },
-  { name: 'Cars', icon: 'car-outline' },
-  { name: 'Tech', icon: 'phone-portrait-outline' },
-  { name: 'Home', icon: 'home-outline' },
-  { name: 'Fashion', icon: 'shirt-outline' },
-  { name: 'Sports', icon: 'football-outline' },
-  { name: 'Books', icon: 'book-outline' },
-] as const;
+const ICONS: Record<string, 'grid-outline' | 'car-outline' | 'phone-portrait-outline' | 'home-outline' | 'shirt-outline' | 'football-outline' | 'book-outline' | 'construct-outline' | 'flash-outline' | 'water-outline' | 'school-outline' | 'sparkles-outline' | 'hammer-outline' | 'bus-outline'> = {
+  All: 'grid-outline',
+  Cars: 'car-outline',
+  Tech: 'phone-portrait-outline',
+  Home: 'home-outline',
+  Fashion: 'shirt-outline',
+  Sports: 'football-outline',
+  Books: 'book-outline',
+  Plumbing: 'water-outline',
+  Electrical: 'flash-outline',
+  Cleaning: 'home-outline',
+  Tutoring: 'school-outline',
+  Beauty: 'sparkles-outline',
+  Repairs: 'hammer-outline',
+  Transport: 'bus-outline',
+};
 
 type Listing = {
   id: number | string;
@@ -30,13 +39,20 @@ type Listing = {
   category: string;
   price: number | string;
   location: string;
+  listing_kind?: string;
+  price_unit?: string | null;
+  images?: { url: string }[];
 };
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { user } = useAuth();
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
+  const [category, setCategory] = useState('All');
+  const [query, setQuery] = useState('');
 
   const fetchListings = async () => {
     try {
@@ -62,10 +78,22 @@ export default function HomeScreen() {
     fetchListings();
   }, []);
 
+  const visible = listings.filter((item) => {
+    const itemKind = item.listing_kind || 'item';
+    if (kind !== 'all' && itemKind !== kind) return false;
+    if (category !== 'All' && item.category !== category) return false;
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return item.title.toLowerCase().includes(needle) || item.location.toLowerCase().includes(needle);
+  });
+
   return (
     <Screen>
       <View style={styles.header}>
-        <BrandLockup />
+        <View>
+          <BrandLockup />
+          {user ? <Text style={styles.hello}>Hi, {user.first_name}</Text> : null}
+        </View>
         <Pressable
           accessibilityLabel="You"
           onPress={() => router.push('/profile')}
@@ -80,32 +108,37 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <SearchField />
+        <SearchField value={query} onChangeText={setQuery} onClear={() => setQuery('')} />
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Categories</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.categoryBleed}
-            contentContainerStyle={styles.categoryScroll}
-          >
-            {CATEGORIES.map((category) => {
-              const active = category.name === 'All';
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryBleed} contentContainerStyle={styles.categoryScroll}>
+            {(['all', 'item', 'service'] as const).map((value) => {
+              const label = value === 'all' ? 'All' : value === 'item' ? 'Items' : 'Services';
+              const active = kind === value;
               return (
-                <View
-                  key={category.name}
+                <Pressable
+                  key={value}
+                  onPress={() => {
+                    setKind(value);
+                    setCategory('All');
+                  }}
                   style={[styles.category, active && styles.categoryActive]}
                 >
-                  <Ionicons
-                    name={category.icon}
-                    size={18}
-                    color={active ? color.onAccent : color.muted}
-                  />
-                  <Text style={[styles.categoryText, active && styles.categoryTextActive]}>
-                    {category.name}
-                  </Text>
-                </View>
+                  <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.categoryBleed, { marginTop: 8 }]} contentContainerStyle={styles.categoryScroll}>
+            {['All', ...(kind === 'service' ? SERVICE_CATEGORIES : ITEM_CATEGORIES)].map((name) => {
+              const active = category === name;
+              const icon = ICONS[name] ?? 'grid-outline';
+              return (
+                <Pressable key={name} onPress={() => setCategory(name)} style={[styles.category, active && styles.categoryActive]}>
+                  <Ionicons name={icon} size={18} color={active ? color.onAccent : color.muted} />
+                  <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{name}</Text>
+                </Pressable>
               );
             })}
           </ScrollView>
@@ -120,11 +153,11 @@ export default function HomeScreen() {
 
         {loading ? (
           <Text style={styles.status}>Loading listings</Text>
-        ) : listings.length === 0 ? (
+        ) : visible.length === 0 ? (
           <Text style={styles.status}>No listings yet</Text>
         ) : (
           <View style={styles.grid}>
-            {listings.map((item) => (
+            {visible.map((item) => (
               <ListingCard
                 key={item.id}
                 item={item}
@@ -149,6 +182,13 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: color.hairline,
+  },
+  hello: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+    marginTop: 2,
   },
   profileButton: {
     width: 36,

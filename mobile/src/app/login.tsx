@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { API_URL } from '@/constants/api';
+import { useAuth } from '@/auth/auth-context';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -22,29 +22,10 @@ export default function LoginScreen() {
 
     setSubmitting(true);
     try {
-      let response: Response;
-      try {
-        response = await fetch(`${API_URL}/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: trimmedEmail, password }),
-        });
-      } catch {
-        Alert.alert('Log in', `The server can't be reached at ${API_URL}`);
-        return;
-      }
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        Alert.alert('Log in', data.error || 'Log in failed');
-        return;
-      }
-
-      await SecureStore.setItemAsync('token', data.token);
-      await SecureStore.setItemAsync('user', JSON.stringify(data.user));
-
+      await login(trimmedEmail, password);
       router.replace('/');
+    } catch (error) {
+      Alert.alert('Log in', error instanceof Error ? error.message : 'Log in failed');
     } finally {
       setSubmitting(false);
     }

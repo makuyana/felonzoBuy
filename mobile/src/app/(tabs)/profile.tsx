@@ -2,7 +2,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { ComponentProps, useState } from 'react';
+import { ComponentProps } from 'react';
 import {
   Alert,
   Pressable,
@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { useAuth } from '@/auth/auth-context';
 import { PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -21,25 +22,25 @@ const MENU = {
       icon: 'cube-outline' as const,
       title: 'My listings',
       subtitle: 'Manage products and services you advertise',
-      message: 'My listings coming soon',
+      href: '/my-listings' as const,
     },
     {
       icon: 'bag-handle-outline' as const,
       title: 'My purchases',
       subtitle: 'View your orders and purchases',
-      message: 'My purchases coming soon',
+      href: '/purchases' as const,
     },
     {
       icon: 'construct-outline' as const,
       title: 'My services',
       subtitle: 'Manage your contractor services',
-      message: 'My services coming soon',
+      href: '/services' as const,
     },
     {
       icon: 'heart-outline' as const,
       title: 'Saved items',
       subtitle: 'Products and services you like',
-      message: 'Saved items coming soon',
+      href: '/saved' as const,
     },
   ],
   safety: [
@@ -47,7 +48,7 @@ const MENU = {
       icon: 'person-outline' as const,
       title: 'Personal information',
       subtitle: 'Manage your name, email and phone number',
-      message: 'Personal information coming soon',
+      href: '/settings' as const,
     },
     {
       icon: 'shield-checkmark-outline' as const,
@@ -86,7 +87,11 @@ const MENU = {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const [isLoggedIn] = useState(false);
+  const { user, ready, logout } = useAuth();
+  const isLoggedIn = Boolean(user);
+  const initials = user
+    ? `${user.first_name.charAt(0)}${user.last_name.charAt(0)}`.toUpperCase()
+    : '?';
 
   return (
     <Screen>
@@ -95,7 +100,7 @@ export default function ProfileScreen() {
           <Text style={styles.title}>You</Text>
           <Pressable
             accessibilityLabel="Settings"
-            onPress={() => Alert.alert('Settings', 'Settings coming soon')}
+            onPress={() => router.push('/settings')}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
             <Ionicons name="settings-outline" size={18} color={color.secondary} />
@@ -104,16 +109,16 @@ export default function ProfileScreen() {
 
         <View style={styles.card}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{isLoggedIn ? 'U' : '?'}</Text>
+            <Text style={styles.avatarText}>{initials}</Text>
           </View>
-          <Text style={styles.name}>{isLoggedIn ? 'Your name' : 'Not signed in'}</Text>
+          <Text style={styles.name}>
+            {user ? `${user.first_name} ${user.last_name}` : 'Not signed in'}
+          </Text>
           <Text style={styles.description}>
-            {isLoggedIn
-              ? 'Manage your profile and marketplace activity'
-              : 'Sign in to buy, sell and find trusted service providers'}
+            {user ? user.email : 'Sign in to buy, sell and find trusted service providers'}
           </Text>
 
-          {!isLoggedIn ? (
+          {!ready ? null : !isLoggedIn ? (
             <View style={styles.auth}>
               <PrimaryButton label="Log in" onPress={() => router.push('/login')} />
               <SecondaryButton
@@ -121,7 +126,11 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/register')}
               />
             </View>
-          ) : null}
+          ) : (
+            <View style={styles.auth}>
+              <SecondaryButton label="Log out" onPress={() => logout()} />
+            </View>
+          )}
 
           <View style={styles.notice}>
             <Ionicons name="shield-checkmark-outline" size={18} color={color.muted} />
@@ -149,7 +158,8 @@ type MenuItem = {
   icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   subtitle: string;
-  message: string;
+  href?: '/my-listings' | '/purchases' | '/services' | '/saved' | '/settings';
+  message?: string;
 };
 
 function Section({
@@ -159,6 +169,7 @@ function Section({
   title: string;
   items: readonly MenuItem[];
 }) {
+  const router = useRouter();
   return (
     <View>
       <Text style={styles.section}>{title}</Text>
@@ -166,7 +177,9 @@ function Section({
         {items.map((item, index) => (
           <Pressable
             key={item.title}
-            onPress={() => Alert.alert(item.title, item.message)}
+            onPress={() =>
+              item.href ? router.push(item.href) : Alert.alert(item.title, item.message || item.subtitle)
+            }
             style={({ pressed }) => [
               styles.row,
               index < items.length - 1 && styles.rowBorder,

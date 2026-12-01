@@ -1,7 +1,16 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 
-const TABLES = ['users', 'listings', 'conversations', 'messages', 'reviews'];
+const TABLES = [
+  'users',
+  'listings',
+  'conversations',
+  'messages',
+  'reviews',
+  'listing_images',
+  'saved_items',
+  'orders',
+];
 
 async function main() {
   if (!process.env.DATABASE_URL) {
