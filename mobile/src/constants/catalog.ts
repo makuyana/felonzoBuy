@@ -1,4 +1,4 @@
-export const ITEM_CATEGORIES = ['Cars', 'Tech', 'Home', 'Fashion', 'Sports', 'Books'] as const;
+export const ITEM_CATEGORIES = ['Cars', 'Tech', 'Home', 'Fashion', 'Sports', 'Books', 'Other'] as const;
 
 export const SERVICE_CATEGORIES = [
   'Plumbing',
@@ -8,6 +8,7 @@ export const SERVICE_CATEGORIES = [
   'Beauty',
   'Repairs',
   'Transport',
+  'Other',
 ] as const;
 
 export type ListingKind = 'item' | 'service';

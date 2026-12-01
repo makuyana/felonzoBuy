@@ -11,6 +11,7 @@ const {startConversation, sendMessage, getConversations, getConversationMessages
 const cors = require('cors');
 
 const {createReview,  getListingReviews, getSellerReviews} = require('./reviewsController');
+const { getPublicProfile } = require('./usersController');
 
 
 const app = express();
@@ -73,6 +74,7 @@ app.post('/reviews', verifyToken, createReview);
 app.get('/listings/:id/reviews', getListingReviews);
 
 app.get('/users/:id/reviews', getSellerReviews);
+app.get('/users/:id', getPublicProfile);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

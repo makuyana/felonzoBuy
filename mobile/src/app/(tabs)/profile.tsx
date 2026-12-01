@@ -13,7 +13,11 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/components/avatar';
 import { PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { API_URL, authHeaders } from '@/constants/api';
+import { uploadPhoto } from '@/lib/upload-photo';
+import * as ImagePicker from 'expo-image-picker';
 import { color, font, radius } from '@/constants/brand';
 
 const MENU = {
@@ -87,11 +91,45 @@ const MENU = {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, ready, logout } = useAuth();
+  const { user, token, ready, logout, refresh } = useAuth();
   const isLoggedIn = Boolean(user);
-  const initials = user
-    ? `${user.first_name.charAt(0)}${user.last_name.charAt(0)}`.toUpperCase()
-    : '?';
+
+  const pickAvatar = async () => {
+    if (!user || !token) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Photo', 'Allow photo access to set a profile picture');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    try {
+      const avatar_url = await uploadPhoto(result.assets[0].uri, token);
+      const response = await fetch(`${API_URL}/me`, {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          first_name: user.first_name,
+          last_name: user.last_name,
+          phone: user.phone || '',
+          avatar_url,
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        Alert.alert('Photo', typeof data.error === 'string' ? data.error : 'Could not save your photo');
+        return;
+      }
+      await refresh();
+    } catch (error) {
+      Alert.alert('Photo', error instanceof Error ? error.message : 'Could not save your photo');
+    }
+  };
 
   return (
     <Screen>
@@ -108,9 +146,13 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.card}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
+          <Pressable onPress={pickAvatar} disabled={!user} accessibilityLabel="Profile photo">
+            <Avatar
+              name={user ? `${user.first_name} ${user.last_name}` : '?'}
+              url={user?.avatar_url}
+              size={56}
+            />
+          </Pressable>
           <Text style={styles.name}>
             {user ? `${user.first_name} ${user.last_name}` : 'Not signed in'}
           </Text>

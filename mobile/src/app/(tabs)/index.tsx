@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -10,28 +9,12 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/components/avatar';
+import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
 import { API_URL } from '@/constants/api';
-import { ITEM_CATEGORIES, SERVICE_CATEGORIES } from '@/constants/catalog';
 import { BrandLockup, Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
-
-const ICONS: Record<string, 'grid-outline' | 'car-outline' | 'phone-portrait-outline' | 'home-outline' | 'shirt-outline' | 'football-outline' | 'book-outline' | 'construct-outline' | 'flash-outline' | 'water-outline' | 'school-outline' | 'sparkles-outline' | 'hammer-outline' | 'bus-outline'> = {
-  All: 'grid-outline',
-  Cars: 'car-outline',
-  Tech: 'phone-portrait-outline',
-  Home: 'home-outline',
-  Fashion: 'shirt-outline',
-  Sports: 'football-outline',
-  Books: 'book-outline',
-  Plumbing: 'water-outline',
-  Electrical: 'flash-outline',
-  Cleaning: 'home-outline',
-  Tutoring: 'school-outline',
-  Beauty: 'sparkles-outline',
-  Repairs: 'hammer-outline',
-  Transport: 'bus-outline',
-};
 
 type Listing = {
   id: number | string;
@@ -97,9 +80,13 @@ export default function HomeScreen() {
         <Pressable
           accessibilityLabel="You"
           onPress={() => router.push('/profile')}
-          style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
+          style={({ pressed }) => [pressed && styles.pressed]}
         >
-          <Ionicons name="person-outline" size={18} color={color.secondary} />
+          <Avatar
+            name={user ? `${user.first_name} ${user.last_name}` : '?'}
+            url={user?.avatar_url}
+            size={36}
+          />
         </Pressable>
       </View>
 
@@ -112,36 +99,15 @@ export default function HomeScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Categories</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryBleed} contentContainerStyle={styles.categoryScroll}>
-            {(['all', 'item', 'service'] as const).map((value) => {
-              const label = value === 'all' ? 'All' : value === 'item' ? 'Items' : 'Services';
-              const active = kind === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => {
-                    setKind(value);
-                    setCategory('All');
-                  }}
-                  style={[styles.category, active && styles.categoryActive]}
-                >
-                  <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.categoryBleed, { marginTop: 8 }]} contentContainerStyle={styles.categoryScroll}>
-            {['All', ...(kind === 'service' ? SERVICE_CATEGORIES : ITEM_CATEGORIES)].map((name) => {
-              const active = category === name;
-              const icon = ICONS[name] ?? 'grid-outline';
-              return (
-                <Pressable key={name} onPress={() => setCategory(name)} style={[styles.category, active && styles.categoryActive]}>
-                  <Ionicons name={icon} size={18} color={active ? color.onAccent : color.muted} />
-                  <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{name}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <KindFilters
+            kind={kind}
+            category={category}
+            onKind={(value) => {
+              setKind(value);
+              setCategory('All');
+            }}
+            onCategory={setCategory}
+          />
         </View>
 
         <View style={styles.listingHeader}>

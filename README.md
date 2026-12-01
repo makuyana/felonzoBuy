@@ -19,7 +19,7 @@ npm start
 
 Put your real `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. `npm run db:check` prints whether the database connected and whether the tables exist. It does not print the URL.
 
-After you pull, run migrate again. It is safe to repeat. It also adds listing photos, saved items, orders, and the item or service columns.
+After you pull, run migrate again. It is safe to repeat. It adds listing photos, saved items, orders, item or service columns, and `avatar_url` on users.
 
 ```bash
 cd backend

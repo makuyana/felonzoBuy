@@ -116,7 +116,7 @@ async function getListingById(req, res) {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `SELECT l.*, u.first_name AS seller_first_name, u.last_name AS seller_last_name
+      `SELECT l.*, u.first_name AS seller_first_name, u.last_name AS seller_last_name, u.avatar_url AS seller_avatar_url
        FROM listings l
        JOIN users u ON u.id = l.seller_id
        WHERE l.id = $1`,
@@ -234,7 +234,21 @@ async function updateListing(req, res) {
       [title, description, price, category, location, listing_kind, listing_kind === 'item' ? 'fixed' : price_unit, id]
     );
 
-    const [withImages] = await attachImages(updateResult.rows);
+    if (Array.isArray(req.body.image_urls)) {
+      const urls = cleanImageUrls(req.body.image_urls);
+      const previous = await pool.query(`SELECT url FROM listing_images WHERE listing_id = $1`, [id]);
+      await pool.query(`DELETE FROM listing_images WHERE listing_id = $1`, [id]);
+      await insertImages(id, urls);
+      const keep = new Set(urls);
+      for (const image of previous.rows) {
+        if (typeof image.url === 'string' && image.url.startsWith('/uploads/') && !keep.has(image.url)) {
+          fs.unlink(path.join(uploadDir, path.basename(image.url)), () => {});
+        }
+      }
+    }
+
+    const fresh = await pool.query(`SELECT * FROM listings WHERE id = $1`, [id]);
+    const [withImages] = await attachImages(fresh.rows);
     res.status(200).json(withImages);
   } catch (error) {
     console.error('updateListing failed:', error.code || 'error');

@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
 import { API_URL } from '@/constants/api';
-import { ITEM_CATEGORIES, SERVICE_CATEGORIES } from '@/constants/catalog';
 import { Screen, SearchField } from '@/components/ui';
 import { color, font } from '@/constants/brand';
 
@@ -60,8 +60,6 @@ export default function BrowseScreen() {
     );
   });
 
-  const categoryNames = ['All', ...(kind === 'service' ? SERVICE_CATEGORIES : ITEM_CATEGORIES)];
-
   return (
     <Screen>
       <ScrollView
@@ -80,34 +78,15 @@ export default function BrowseScreen() {
           onClear={() => setSearchQuery('')}
         />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {(['all', 'item', 'service'] as const).map((value) => {
-            const label = value === 'all' ? 'All' : value === 'item' ? 'Items' : 'Services';
-            const active = kind === value;
-            return (
-              <Pressable
-                key={value}
-                onPress={() => {
-                  setKind(value);
-                  setCategory('All');
-                }}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {categoryNames.map((name) => {
-            const active = category === name;
-            return (
-              <Pressable key={name} onPress={() => setCategory(name)} style={[styles.chip, active && styles.chipActive]}>
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <KindFilters
+          kind={kind}
+          category={category}
+          onKind={(value) => {
+            setKind(value);
+            setCategory('All');
+          }}
+          onCategory={setCategory}
+        />
 
         {loading ? (
           <Text style={styles.status}>Loading listings</Text>

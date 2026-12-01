@@ -11,8 +11,10 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/components/avatar';
 import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
-import { API_URL, authHeaders } from '@/constants/api';
+import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
+import { Image } from 'expo-image';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -24,6 +26,9 @@ type Conversation = {
   created_at: string;
   listing_title: string;
   other_user_name: string;
+  other_user_id?: number;
+  other_avatar_url?: string | null;
+  listing_image?: string | null;
   last_message: string | null;
   last_message_at: string | null;
 };
@@ -151,11 +156,12 @@ export default function InboxScreen() {
                 ]}
                 onPress={() => openConversation(chat)}
               >
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarLetter}>
-                    {(chat.other_user_name || '?').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                <Avatar name={chat.other_user_name || '?'} url={chat.other_avatar_url} size={40} />
+                {chat.listing_image ? (
+                  <Image source={{ uri: mediaUrl(chat.listing_image) }} style={styles.thumb} contentFit="cover" />
+                ) : (
+                  <View style={styles.thumb} />
+                )}
                 <View style={styles.chatInfo}>
                   <View style={styles.topRow}>
                     <Text style={styles.name} numberOfLines={1}>
@@ -246,6 +252,12 @@ const styles = StyleSheet.create({
     borderBottomColor: color.hairline,
   },
   pressed: {
+    backgroundColor: color.raised,
+  },
+  thumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
     backgroundColor: color.raised,
   },
   avatar: {

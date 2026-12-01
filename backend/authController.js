@@ -44,7 +44,7 @@ async function login(req, res) {
 
   try {
     const result = await pool.query(
-      `SELECT id, first_name, last_name, email, phone, password_hash FROM users WHERE email = $1`,
+      `SELECT id, first_name, last_name, email, phone, avatar_url, password_hash FROM users WHERE email = $1`,
       [email]
     );
 
@@ -73,6 +73,7 @@ async function login(req, res) {
           last_name: user.last_name,
           email: user.email,
           phone: user.phone,
+          avatar_url: user.avatar_url,
         }
         });
   } catch (err) {
@@ -85,7 +86,7 @@ async function login(req, res) {
 async function getMe(req, res) {
   try {
     const result = await pool.query(
-      `SELECT id, first_name, last_name, email, phone FROM users WHERE id = $1`,
+      `SELECT id, first_name, last_name, email, phone, avatar_url FROM users WHERE id = $1`,
       [req.user.id]
     );
     if (result.rows.length === 0) {
@@ -102,6 +103,11 @@ async function updateMe(req, res) {
   const first_name = String(req.body.first_name || '').trim();
   const last_name = String(req.body.last_name || '').trim();
   const phone = String(req.body.phone || '').trim();
+  const avatarProvided = Object.prototype.hasOwnProperty.call(req.body, 'avatar_url');
+  const rawAvatar = req.body.avatar_url;
+  const avatarUrl = typeof rawAvatar === 'string' && rawAvatar.startsWith('/uploads/') && !rawAvatar.includes('..')
+    ? rawAvatar
+    : null;
 
   if (!first_name || !last_name) {
     return res.status(400).json({ error: 'First name and last name are required' });
@@ -110,10 +116,12 @@ async function updateMe(req, res) {
   try {
     const result = await pool.query(
       `UPDATE users
-       SET first_name = $1, last_name = $2, phone = $3, updated_at = NOW()
-       WHERE id = $4
-       RETURNING id, first_name, last_name, email, phone`,
-      [first_name, last_name, phone || null, req.user.id]
+       SET first_name = $1, last_name = $2, phone = $3,
+           avatar_url = CASE WHEN $4 THEN $5 ELSE avatar_url END,
+           updated_at = NOW()
+       WHERE id = $6
+       RETURNING id, first_name, last_name, email, phone, avatar_url`,
+      [first_name, last_name, phone || null, avatarProvided, avatarUrl, req.user.id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Account not found' });

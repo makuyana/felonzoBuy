@@ -6,6 +6,7 @@ const pool = new Pool({
 });
 
 const sql = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS listing_kind VARCHAR(20) NOT NULL DEFAULT 'item';
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_unit VARCHAR(20) NOT NULL DEFAULT 'fixed';
 

@@ -17,6 +17,7 @@ import { useAuth } from '@/auth/auth-context';
 import { SignInGate } from '@/components/sign-in-gate';
 import { Field, PrimaryButton, Screen } from '@/components/ui';
 import { API_URL, authHeaders } from '@/constants/api';
+import { uploadPhoto } from '@/lib/upload-photo';
 import { ITEM_CATEGORIES, SERVICE_CATEGORIES, type ListingKind, type PriceUnit } from '@/constants/catalog';
 import { color, font, radius } from '@/constants/brand';
 
@@ -65,22 +66,7 @@ export default function SellScreen() {
   const uploadPhotos = async () => {
     const urls: string[] = [];
     for (const photo of photos) {
-      const body = new FormData();
-      body.append('photo', {
-        uri: photo.uri,
-        name: 'photo.jpg',
-        type: 'image/jpeg',
-      } as unknown as Blob);
-      const response = await fetch(`${API_URL}/uploads`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body,
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || typeof data.url !== 'string') {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Could not upload a photo');
-      }
-      urls.push(data.url);
+      urls.push(await uploadPhoto(photo.uri, token));
     }
     return urls;
   };

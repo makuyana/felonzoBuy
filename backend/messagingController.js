@@ -112,6 +112,16 @@ async function getConversations(req, res) {
                     WHEN c.buyer_id = $1 THEN seller.first_name || ' ' || seller.last_name
                     ELSE buyer.first_name || ' ' || buyer.last_name
                 END AS other_user_name,
+                CASE WHEN c.buyer_id = $1 THEN c.seller_id ELSE c.buyer_id END AS other_user_id,
+                CASE WHEN c.buyer_id = $1 THEN seller.avatar_url ELSE buyer.avatar_url END AS other_avatar_url,
+                l.price AS listing_price,
+                l.price_unit AS listing_price_unit,
+                (
+                    SELECT url FROM listing_images
+                    WHERE listing_id = l.id
+                    ORDER BY position ASC, id ASC
+                    LIMIT 1
+                ) AS listing_image,
                 (
                     SELECT content FROM messages 
                     WHERE conversation_id = c.id 
@@ -162,7 +172,25 @@ async function getConversationMessages(req, res) {
             [id]
         );
 
-        res.status(200).json(messagesResult.rows);
+        const otherId = Number(conversation.buyer_id) === Number(user_id)
+          ? conversation.seller_id
+          : conversation.buyer_id;
+        const other = await pool.query(
+          `SELECT id, first_name, last_name, avatar_url FROM users WHERE id = $1`,
+          [otherId]
+        );
+        const listing = await pool.query(
+          `SELECT l.id, l.title, l.price, l.price_unit,
+                  (SELECT url FROM listing_images WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS image
+           FROM listings l WHERE l.id = $1`,
+          [conversation.listing_id]
+        );
+
+        res.status(200).json({
+          messages: messagesResult.rows,
+          other_user: other.rows[0] || null,
+          listing: listing.rows[0] || null,
+        });
 
      } catch (error) {
         console.error('Error in getConversationMEssages:', error);

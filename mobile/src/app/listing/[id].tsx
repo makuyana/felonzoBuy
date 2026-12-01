@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/components/avatar';
 import { BackLink, Price, Screen, SecondaryButton, PrimaryButton } from '@/components/ui';
 import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
 import { color, font, radius } from '@/constants/brand';
@@ -22,6 +23,7 @@ type Listing = {
   seller_id: number;
   seller_first_name?: string;
   seller_last_name?: string;
+  seller_avatar_url?: string | null;
   status?: string;
   saved?: boolean;
   images?: { id: number; url: string }[];
@@ -146,9 +148,16 @@ export default function ListingDetails() {
             <Price value={listing.price} unit={listing.price_unit} size={28} />
             <Text style={styles.location}>{listing.location}</Text>
             {listing.seller_first_name ? (
-              <Text style={styles.seller}>
-                Listed by {listing.seller_first_name} {listing.seller_last_name}
-              </Text>
+              <Pressable style={styles.sellerRow} onPress={() => router.push(`/users/${listing.seller_id}`)}>
+                <Avatar
+                  name={`${listing.seller_first_name} ${listing.seller_last_name}`}
+                  url={listing.seller_avatar_url}
+                  size={36}
+                />
+                <Text style={styles.seller}>
+                  Listed by {listing.seller_first_name} {listing.seller_last_name}
+                </Text>
+              </Pressable>
             ) : null}
             {listing.description ? <Text style={styles.description}>{listing.description}</Text> : null}
             <View style={styles.actions}>
@@ -208,6 +217,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: color.secondary,
+  },
+  sellerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   seller: {
     fontFamily: font.regular,
