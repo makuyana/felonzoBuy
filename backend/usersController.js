@@ -1,32 +1,17 @@
 const { Pool } = require('pg');
 require('dotenv').config();
+const { loadImages } = require('./media');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
-async function withImages(rows) {
-  if (!rows.length) return rows;
-  const ids = rows.map((row) => row.id);
-  const images = await pool.query(
-    `SELECT id, listing_id, url, position FROM listing_images
-     WHERE listing_id = ANY($1::int[])
-     ORDER BY position ASC, id ASC`,
-    [ids]
-  );
-  const grouped = new Map();
-  for (const image of images.rows) {
-    const list = grouped.get(image.listing_id) || [];
-    list.push(image);
-    grouped.set(image.listing_id, list);
-  }
-  return rows.map((row) => ({ ...row, images: grouped.get(row.id) || [] }));
-}
-
 async function getPublicProfile(req, res) {
   try {
     const userResult = await pool.query(
-      `SELECT id, first_name, last_name, avatar_url, created_at FROM users WHERE id = $1`,
+      `SELECT id, first_name, last_name, avatar_url, handle, created_at, show_location,
+              (phone_verified_at IS NOT NULL OR verification_status = 'verified') AS verified
+       FROM users WHERE id = $1 AND account_status IS DISTINCT FROM 'deleted'`,
       [req.params.id]
     );
     if (userResult.rows.length === 0) {
@@ -73,8 +58,8 @@ async function getPublicProfile(req, res) {
         count: rating.rows[0].count,
         average: Number(rating.rows[0].average),
       },
-      listings: await withImages(active.rows),
-      sold: await withImages(sold.rows),
+      listings: await loadImages(pool, active.rows, req),
+      sold: await loadImages(pool, sold.rows, req),
       reviews: reviews.rows,
     });
   } catch (err) {

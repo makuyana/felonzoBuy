@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
@@ -16,7 +16,10 @@ type Listing = {
   location: string;
   listing_kind?: string;
   price_unit?: string | null;
+  cover?: string | null;
   images?: { url: string }[];
+  score?: number;
+  created_at?: string;
 };
 
 export default function BrowseScreen() {
@@ -27,6 +30,7 @@ export default function BrowseScreen() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
   const [category, setCategory] = useState('All');
+  const [sort, setSort] = useState<'recommended' | 'recent'>('recommended');
 
   const fetchListings = async () => {
     try {
@@ -59,6 +63,12 @@ export default function BrowseScreen() {
       item.location.toLowerCase().includes(query)
     );
   });
+  const ordered = [...filteredListings].sort((a, b) => {
+    if (sort === 'recent') {
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    }
+    return (b.score || 0) - (a.score || 0);
+  });
 
   return (
     <Screen>
@@ -78,6 +88,15 @@ export default function BrowseScreen() {
           onClear={() => setSearchQuery('')}
         />
 
+        <View style={styles.sortRow}>
+          <Pressable onPress={() => setSort('recommended')}>
+            <Text style={[styles.sort, sort === 'recommended' && styles.sortOn]}>Recommended</Text>
+          </Pressable>
+          <Pressable onPress={() => setSort('recent')}>
+            <Text style={[styles.sort, sort === 'recent' && styles.sortOn]}>Recently listed</Text>
+          </Pressable>
+        </View>
+
         <KindFilters
           kind={kind}
           category={category}
@@ -90,14 +109,14 @@ export default function BrowseScreen() {
 
         {loading ? (
           <Text style={styles.status}>Loading listings</Text>
-        ) : filteredListings.length === 0 ? (
+        ) : ordered.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No items found</Text>
             <Text style={styles.emptyBody}>Try another word or place</Text>
           </View>
         ) : (
           <View style={styles.grid}>
-            {filteredListings.map((item) => (
+            {ordered.map((item) => (
               <ListingCard
                 key={item.id}
                 item={item}
@@ -191,6 +210,9 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: color.onAccent,
   },
+  sortRow: { flexDirection: 'row', gap: 16 },
+  sort: { fontFamily: font.medium, fontSize: 14, color: color.muted, fontWeight: '500' },
+  sortOn: { color: color.ink },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

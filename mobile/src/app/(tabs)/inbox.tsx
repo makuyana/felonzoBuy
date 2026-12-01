@@ -12,6 +12,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
+import { VerifiedMark } from '@/components/verified';
 import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
 import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
 import { Image } from 'expo-image';
@@ -28,6 +29,7 @@ type Conversation = {
   other_user_name: string;
   other_user_id?: number;
   other_avatar_url?: string | null;
+  other_verified?: boolean;
   listing_image?: string | null;
   last_message: string | null;
   last_message_at: string | null;
@@ -164,9 +166,12 @@ export default function InboxScreen() {
                 )}
                 <View style={styles.chatInfo}>
                   <View style={styles.topRow}>
-                    <Text style={styles.name} numberOfLines={1}>
-                      {chat.other_user_name || 'Marketplace user'}
-                    </Text>
+                    <View style={styles.nameLine}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {chat.other_user_name || 'Marketplace user'}
+                      </Text>
+                      {chat.other_verified ? <VerifiedMark size={14} /> : null}
+                    </View>
                     <Text style={styles.time}>{formatTime(chat.last_message_at)}</Text>
                   </View>
                   <Text style={styles.listing} numberOfLines={1}>
@@ -279,6 +284,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  nameLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',

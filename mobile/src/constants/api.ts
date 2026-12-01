@@ -12,8 +12,19 @@ export const API_URL = configured || 'http://localhost:3000';
 
 export function mediaUrl(url?: string | null): string {
   if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${API_URL}${url.startsWith('/') ? url : `/${url}`}`;
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        return `${API_URL}${parsed.pathname}`;
+      }
+    } catch {
+      return url;
+    }
+    return url;
+  }
+  const path = url.startsWith('/') ? url : `/${url}`;
+  return `${API_URL}${path}`;
 }
 
 export function authHeaders(token: string | null, json = true): Record<string, string> {

@@ -8,7 +8,7 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "db:check": "node db-check.js",
-    "migrate": "node migrate.js && node migrateListings.js && node migrateMessaging.js && node migrateReviews.js && node migrateCommerce.js"
+    "migrate": "node migrate.js && node migrateListings.js && node migrateMessaging.js && node migrateReviews.js && node migrateCommerce.js && node migrateMarket.js"
   },
   "keywords": [],
   "author": "",

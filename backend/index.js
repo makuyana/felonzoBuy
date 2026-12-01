@@ -4,7 +4,7 @@ require('dotenv').config();
 const { register, login, getMe, updateMe } = require('./authController');
 const verifyToken = require('./authMiddleware');
 const { optionalAuth } = require('./authMiddleware');
-const { createListing, getListings, getListingById, deleteListing, updateListing, getMyListings, markSold, getMyPurchases } = require('./listingController');
+const { createListing, getListings, getListingById, deleteListing, updateListing, getMyListings, markSold, getMyPurchases, recordView } = require('./listingController');
 const { saveListing, unsaveListing, getSaved } = require('./savedController');
 const { savePhoto, uploadDir } = require('./upload');
 const {startConversation, sendMessage, getConversations, getConversationMessages} = require('./messagingController');
@@ -12,6 +12,12 @@ const cors = require('cors');
 
 const {createReview,  getListingReviews, getSellerReviews} = require('./reviewsController');
 const { getPublicProfile } = require('./usersController');
+const { changePassword, deleteAccount, summary, listAddresses, addAddress, deleteAddress } = require('./accountController');
+const { startPhone, confirmPhone, submitId } = require('./verificationController');
+const { listNotifications, markNotificationsRead } = require('./notificationsController');
+const { createOffer, acceptOffer, declineOffer, counterOffer, listOffers } = require('./offersController');
+const { createOrder, listOrders, getOrder, payOrder, shipOrder, deliverOrder, confirmOrder, disputeOrder, cancelOrder } = require('./ordersController');
+const { blockUser, unblockUser, listBlocks, reportUser } = require('./safetyController');
 
 
 const app = express();
@@ -41,6 +47,21 @@ app.post('/login', login);
 
 app.get('/me', verifyToken, getMe);
 app.patch('/me', verifyToken, updateMe);
+app.post('/me/password', verifyToken, changePassword);
+app.post('/me/delete', verifyToken, deleteAccount);
+app.get('/me/summary', verifyToken, summary);
+app.get('/me/addresses', verifyToken, listAddresses);
+app.post('/me/addresses', verifyToken, addAddress);
+app.delete('/me/addresses/:id', verifyToken, deleteAddress);
+app.get('/notifications', verifyToken, listNotifications);
+app.post('/notifications/read', verifyToken, markNotificationsRead);
+app.post('/verification/phone/start', verifyToken, startPhone);
+app.post('/verification/phone/confirm', verifyToken, confirmPhone);
+app.post('/verification/id', verifyToken, submitId);
+app.post('/blocks', verifyToken, blockUser);
+app.get('/blocks', verifyToken, listBlocks);
+app.delete('/blocks/:userId', verifyToken, unblockUser);
+app.post('/reports', verifyToken, reportUser);
 app.get('/me/listings', verifyToken, getMyListings);
 app.get('/me/purchases', verifyToken, getMyPurchases);
 app.get('/me/saved', verifyToken, getSaved);
@@ -54,6 +75,7 @@ app.post('/listings', verifyToken, createListing);
 app.get('/listings', getListings);
 
 app.post('/listings/:id/sold', verifyToken, markSold);
+app.post('/listings/:id/view', optionalAuth, recordView);
 
 app.get('/listings/:id', optionalAuth, getListingById);
 
@@ -68,6 +90,22 @@ app.post('/messages', verifyToken, sendMessage);
 app.get('/conversations', verifyToken, getConversations);
 
 app.get('/conversations/:id/messages', verifyToken, getConversationMessages);
+
+app.post('/offers', verifyToken, createOffer);
+app.get('/offers', verifyToken, listOffers);
+app.post('/offers/:id/accept', verifyToken, acceptOffer);
+app.post('/offers/:id/decline', verifyToken, declineOffer);
+app.post('/offers/:id/counter', verifyToken, counterOffer);
+
+app.post('/orders', verifyToken, createOrder);
+app.get('/orders', verifyToken, listOrders);
+app.get('/orders/:id', verifyToken, getOrder);
+app.post('/orders/:id/pay', verifyToken, payOrder);
+app.post('/orders/:id/ship', verifyToken, shipOrder);
+app.post('/orders/:id/deliver', verifyToken, deliverOrder);
+app.post('/orders/:id/confirm', verifyToken, confirmOrder);
+app.post('/orders/:id/dispute', verifyToken, disputeOrder);
+app.post('/orders/:id/cancel', verifyToken, cancelOrder);
 
 app.post('/reviews', verifyToken, createReview);
 

@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
+import { isVerified, VerifiedMark } from '@/components/verified';
 import { ListingCard, type ListingCardItem } from '@/components/listing-card';
 import { EmptyPanel } from '@/components/sign-in-gate';
 import { BackLink, PrimaryButton, Screen } from '@/components/ui';
@@ -11,7 +12,7 @@ import { API_URL, authHeaders } from '@/constants/api';
 import { color, font, radius } from '@/constants/brand';
 
 type Profile = {
-  user: { id: number; first_name: string; last_name: string; avatar_url?: string | null; created_at: string };
+  user: { id: number; first_name: string; last_name: string; avatar_url?: string | null; handle?: string | null; created_at: string; verified?: boolean };
   active_count: number;
   sold_count: number;
   rating: { count: number; average: number };
@@ -83,7 +84,11 @@ export default function UserProfileScreen() {
             <View style={styles.head}>
               <Avatar name={`${profile.user.first_name} ${profile.user.last_name}`} url={profile.user.avatar_url} size={72} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{profile.user.first_name} {profile.user.last_name}</Text>
+                <View style={styles.nameRow}>
+                  <Text style={styles.name}>{profile.user.first_name} {profile.user.last_name}</Text>
+                  {isVerified(profile.user) ? <VerifiedMark /> : null}
+                </View>
+                {profile.user.handle ? <Text style={styles.meta}>@{profile.user.handle}</Text> : null}
                 <Text style={styles.meta}>Joined {joined}</Text>
                 <Text style={styles.meta}>
                   {profile.active_count} active · {profile.sold_count} sold
@@ -150,6 +155,33 @@ export default function UserProfileScreen() {
                 <PrimaryButton label="Send review" onPress={leaveReview} />
               </View>
             ) : null}
+            {user && Number(user.id) !== Number(profile.user.id) ? (
+              <View style={styles.ratings}>
+                <Pressable onPress={async () => {
+                  if (!token) return;
+                  await fetch(`${API_URL}/blocks`, { method: 'POST', headers: authHeaders(token), body: JSON.stringify({ user_id: profile.user.id }) });
+                  Alert.alert('Blocked', 'You will not message each other');
+                }}>
+                  <Text style={styles.meta}>Block</Text>
+                </Pressable>
+                <Pressable onPress={() => {
+                  if (!token) { router.push('/login'); return; }
+                  Alert.alert('Report', 'Send a short report?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Scam or abuse',
+                      onPress: () => fetch(`${API_URL}/reports`, {
+                        method: 'POST',
+                        headers: authHeaders(token),
+                        body: JSON.stringify({ user_id: profile.user.id, reason: 'Scam or abuse' }),
+                      }).then(() => Alert.alert('Report', 'Sent')),
+                    },
+                  ]);
+                }}>
+                  <Text style={styles.meta}>Report</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
@@ -160,6 +192,7 @@ export default function UserProfileScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 40, gap: 8 },
   head: { flexDirection: 'row', gap: 16, alignItems: 'center', marginTop: 16 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   name: { fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink, fontWeight: '500' },
   meta: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.secondary, marginTop: 4 },
   section: { fontFamily: font.medium, fontSize: 18, lineHeight: 24, color: color.ink, fontWeight: '500', marginTop: 24 },

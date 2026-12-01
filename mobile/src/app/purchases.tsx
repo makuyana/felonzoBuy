@@ -60,7 +60,7 @@ export default function PurchasesScreen() {
             {rows.map((row, index) => (
               <Pressable
                 key={row.order_id}
-                onPress={() => router.push(`/listing/${row.listing_id}`)}
+                onPress={() => router.push(row.order_id ? `/orders/${row.order_id}` : `/listing/${row.listing_id}`)}
                 style={[styles.row, index < rows.length - 1 && styles.border]}
               >
                 <View style={{ flex: 1 }}>

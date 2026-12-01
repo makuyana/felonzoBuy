@@ -2,6 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 require('dotenv').config();
+const { loadImages } = require('./media');
+const { scoreListing } = require('./ranking');
+const { notify } = require('./notify');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -13,27 +16,23 @@ function sameUser(left, right) {
   return Number(left) === Number(right);
 }
 
-async function attachImages(listings) {
-  if (!listings.length) return listings;
-  const ids = listings.map((listing) => listing.id);
-  const images = await pool.query(
-    `SELECT id, listing_id, url, position
-     FROM listing_images
-     WHERE listing_id = ANY($1::int[])
-     ORDER BY position ASC, id ASC`,
-    [ids]
-  );
-  const grouped = new Map();
-  for (const image of images.rows) {
-    const list = grouped.get(image.listing_id) || [];
-    list.push(image);
-    grouped.set(image.listing_id, list);
-  }
-  return listings.map((listing) => ({
-    ...listing,
-    images: grouped.get(listing.id) || [],
-  }));
+async function attachImages(listings, req) {
+  return loadImages(pool, listings, req);
 }
+
+const LISTING_SELECT = `
+  SELECT l.*,
+    u.first_name AS seller_first_name,
+    u.last_name AS seller_last_name,
+    u.avatar_url AS seller_avatar_url,
+    u.handle AS seller_handle,
+    (u.phone_verified_at IS NOT NULL OR u.verification_status = 'verified') AS seller_verified,
+    (SELECT url FROM listing_images WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS cover,
+    (SELECT COUNT(*)::int FROM saved_items s WHERE s.listing_id = l.id) AS save_count,
+    (SELECT COUNT(*)::int FROM offers o WHERE o.listing_id = l.id) AS offer_count,
+    (SELECT COUNT(*)::int FROM messages m WHERE m.listing_id = l.id) AS message_count,
+    (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 1), 0) FROM reviews r WHERE r.seller_id = l.seller_id) AS seller_rating
+`;
 
 function cleanImageUrls(value) {
   if (!Array.isArray(value)) return [];
@@ -83,7 +82,7 @@ async function createListing(req, res) {
     const listing = result.rows[0];
     const urls = cleanImageUrls(req.body.image_urls);
     await insertImages(listing.id, urls);
-    const [withImages] = await attachImages([listing]);
+    const [withImages] = await attachImages([listing], req);
     res.status(201).json(withImages);
   } catch (err) {
     console.error('createListing failed:', err.code || 'error');
@@ -94,18 +93,23 @@ async function createListing(req, res) {
 async function getListings(req, res) {
   try {
     const params = [];
-    let sql = `SELECT * FROM listings WHERE status = 'active'`;
+    let sql = `${LISTING_SELECT} FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.status = 'active'`;
     if (req.query.kind === 'item' || req.query.kind === 'service') {
       params.push(req.query.kind);
-      sql += ` AND listing_kind = $${params.length}`;
+      sql += ` AND l.listing_kind = $${params.length}`;
     }
     if (typeof req.query.category === 'string' && req.query.category && req.query.category !== 'All') {
       params.push(req.query.category);
-      sql += ` AND category = $${params.length}`;
+      sql += ` AND l.category = $${params.length}`;
     }
-    sql += ` ORDER BY created_at DESC`;
+    sql += ` ORDER BY l.created_at DESC`;
     const result = await pool.query(sql, params);
-    res.json(await attachImages(result.rows));
+    const withImages = await attachImages(result.rows, req);
+    const scored = withImages.map((listing) => ({ ...listing, score: scoreListing(listing) }));
+    if (req.query.sort === 'recommended') {
+      scored.sort((a, b) => b.score - a.score || new Date(b.created_at) - new Date(a.created_at));
+    }
+    res.json(scored);
   } catch (err) {
     console.error('getListings failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });
@@ -116,7 +120,7 @@ async function getListingById(req, res) {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `SELECT l.*, u.first_name AS seller_first_name, u.last_name AS seller_last_name, u.avatar_url AS seller_avatar_url
+      `${LISTING_SELECT}
        FROM listings l
        JOIN users u ON u.id = l.seller_id
        WHERE l.id = $1`,
@@ -127,7 +131,7 @@ async function getListingById(req, res) {
       return res.status(404).json({ message: 'Listing not found' });
     }
 
-    const [listing] = await attachImages(result.rows);
+    const [listing] = await attachImages(result.rows, req);
     let saved = false;
     if (req.user) {
       const savedResult = await pool.query(
@@ -146,14 +150,14 @@ async function getListingById(req, res) {
 async function getMyListings(req, res) {
   try {
     const params = [req.user.id];
-    let sql = `SELECT * FROM listings WHERE seller_id = $1`;
+    let sql = `${LISTING_SELECT} FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.seller_id = $1`;
     if (req.query.kind === 'service' || req.query.kind === 'item') {
       params.push(req.query.kind);
-      sql += ` AND listing_kind = $${params.length}`;
+      sql += ` AND l.listing_kind = $${params.length}`;
     }
-    sql += ` ORDER BY created_at DESC`;
+    sql += ` ORDER BY l.created_at DESC`;
     const result = await pool.query(sql, params);
-    res.json(await attachImages(result.rows));
+    res.json(await attachImages(result.rows, req));
   } catch (err) {
     console.error('getMyListings failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });
@@ -174,14 +178,14 @@ async function deleteListing(req, res) {
       return res.status(403).json({ error: 'You are not allowed to delete this listing' });
     }
 
+    const openOrder = await pool.query(`SELECT 1 FROM orders WHERE listing_id = $1 LIMIT 1`, [id]);
+    if (openOrder.rows.length) {
+      return res.status(400).json({ error: 'This listing has an order, so it stays on record' });
+    }
     const images = await pool.query(`SELECT url FROM listing_images WHERE listing_id = $1`, [id]);
-    await pool.query(
-      `DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id = $1)`,
-      [id]
-    );
-    await pool.query(`DELETE FROM conversations WHERE listing_id = $1`, [id]);
+    await pool.query(`UPDATE conversations SET listing_id = NULL WHERE listing_id = $1`, [id]);
+    await pool.query(`DELETE FROM offers WHERE listing_id = $1`, [id]);
     await pool.query(`DELETE FROM saved_items WHERE listing_id = $1`, [id]);
-    await pool.query(`DELETE FROM orders WHERE listing_id = $1`, [id]);
     await pool.query(`DELETE FROM reviews WHERE listing_id = $1`, [id]);
     await pool.query(`DELETE FROM listing_images WHERE listing_id = $1`, [id]);
     await pool.query(`DELETE FROM listings WHERE id = $1`, [id]);
@@ -247,8 +251,8 @@ async function updateListing(req, res) {
       }
     }
 
-    const fresh = await pool.query(`SELECT * FROM listings WHERE id = $1`, [id]);
-    const [withImages] = await attachImages(fresh.rows);
+    const fresh = await pool.query(`${LISTING_SELECT} FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = $1`, [id]);
+    const [withImages] = await attachImages(fresh.rows, req);
     res.status(200).json(withImages);
   } catch (error) {
     console.error('updateListing failed:', error.code || 'error');
@@ -281,7 +285,8 @@ async function markSold(req, res) {
     await pool.query(`UPDATE listings SET status = 'sold', updated_at = NOW() WHERE id = $1`, [id]);
     if (buyerId) {
       await pool.query(
-        `INSERT INTO orders (listing_id, seller_id, buyer_id, price) VALUES ($1, $2, $3, $4)`,
+        `INSERT INTO orders (listing_id, seller_id, buyer_id, price, status, released_at, confirmed_at)
+         VALUES ($1, $2, $3, $4, 'released', NOW(), NOW())`,
         [id, listing.seller_id, buyerId, listing.price]
       );
     }
@@ -305,9 +310,37 @@ async function getMyPurchases(req, res) {
        ORDER BY o.created_at DESC`,
       [req.user.id]
     );
-    res.json(await attachImages(result.rows.map((row) => ({ ...row, id: row.listing_id, order_id: row.id }))));
+    res.json(await attachImages(result.rows.map((row) => ({ ...row, id: row.listing_id, order_id: row.id })), req));
   } catch (err) {
     console.error('getMyPurchases failed:', err.code || 'error');
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+}
+
+async function recordView(req, res) {
+  try {
+    const { id } = req.params;
+    const listing = await pool.query(`SELECT seller_id FROM listings WHERE id = $1`, [id]);
+    if (listing.rows.length === 0) return res.status(404).json({ message: 'Listing not found' });
+    if (req.user && sameUser(listing.rows[0].seller_id, req.user.id)) {
+      return res.json({ counted: false });
+    }
+    const device = String(req.body.device_id || req.headers['x-device-id'] || '').slice(0, 80);
+    const viewerKey = req.user ? `user:${req.user.id}` : device ? `device:${device}` : '';
+    if (!viewerKey) return res.json({ counted: false });
+    const inserted = await pool.query(
+      `INSERT INTO listing_views (listing_id, viewer_key, viewed_on)
+       VALUES ($1, $2, CURRENT_DATE)
+       ON CONFLICT (listing_id, viewer_key, viewed_on) DO NOTHING
+       RETURNING id`,
+      [id, viewerKey]
+    );
+    if (inserted.rows.length) {
+      await pool.query(`UPDATE listings SET view_count = view_count + 1 WHERE id = $1`, [id]);
+    }
+    res.json({ counted: inserted.rows.length > 0 });
+  } catch (err) {
+    console.error('recordView failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });
   }
 }
@@ -321,4 +354,5 @@ module.exports = {
   updateListing,
   markSold,
   getMyPurchases,
+  recordView,
 };

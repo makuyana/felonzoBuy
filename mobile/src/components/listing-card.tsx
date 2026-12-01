@@ -13,7 +13,9 @@ export type ListingCardItem = {
   price: number | string;
   location: string;
   price_unit?: string | null;
+  cover?: string | null;
   images?: { url: string }[];
+  seller_verified?: boolean;
 };
 
 export function ListingCard({
@@ -27,7 +29,8 @@ export function ListingCard({
 }) {
   const { width } = useWindowDimensions();
   const cardWidth = (width - 24 * 2 - 12) / 2;
-  const photo = item.images?.[0]?.url;
+  const photo = item.cover || item.images?.[0]?.url;
+  const uri = mediaUrl(photo);
 
   return (
     <Pressable
@@ -39,9 +42,16 @@ export function ListingCard({
         pressed && styles.pressed,
       ]}
     >
-      {photo ? (
-        <Image source={{ uri: mediaUrl(photo) }} style={styles.photo} contentFit="cover" />
-      ) : null}
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={styles.photo}
+          contentFit="cover"
+          recyclingKey={uri}
+        />
+      ) : (
+        <View style={styles.photo} />
+      )}
       <View style={styles.tag}>
         <Text style={styles.category}>{item.category}</Text>
         <Price value={item.price} unit={item.price_unit} />
@@ -75,7 +85,7 @@ const styles = StyleSheet.create({
   },
   photo: {
     width: '100%',
-    height: 128,
+    height: 168,
     backgroundColor: color.raised,
   },
   tag: {

@@ -10,6 +10,13 @@ const TABLES = [
   'listing_images',
   'saved_items',
   'orders',
+  'offers',
+  'notifications',
+  'listing_views',
+  'blocks',
+  'reports',
+  'addresses',
+  'phone_codes',
 ];
 
 async function main() {

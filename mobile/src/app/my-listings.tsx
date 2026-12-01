@@ -17,6 +17,8 @@ type Row = {
   status?: string;
   category: string;
   listing_kind?: string;
+  view_count?: number;
+  save_count?: number;
 };
 
 export default function MyListingsScreen() {
@@ -68,6 +70,7 @@ export default function MyListingsScreen() {
                   <Text style={styles.name} numberOfLines={1}>{row.title}</Text>
                   <Text style={styles.meta}>
                     {row.listing_kind === 'service' ? 'Service' : 'Item'} · {row.status || 'active'}
+                    {' · '}{row.view_count || 0} views · {row.save_count || 0} saves
                   </Text>
                 </View>
                 <Price value={row.price} unit={row.price_unit} size={18} />

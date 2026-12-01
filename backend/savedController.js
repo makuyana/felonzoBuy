@@ -1,5 +1,7 @@
 const { Pool } = require('pg');
 require('dotenv').config();
+const { loadImages } = require('./media');
+const { notify } = require('./notify');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -11,16 +13,25 @@ async function saveListing(req, res) {
     return res.status(400).json({ error: 'listing_id is required' });
   }
   try {
-    const listing = await pool.query(`SELECT id FROM listings WHERE id = $1`, [listingId]);
+    const listing = await pool.query(`SELECT id, seller_id, title FROM listings WHERE id = $1`, [listingId]);
     if (listing.rows.length === 0) {
       return res.status(404).json({ message: 'Listing not found' });
     }
-    await pool.query(
+    const inserted = await pool.query(
       `INSERT INTO saved_items (user_id, listing_id)
        VALUES ($1, $2)
-       ON CONFLICT (user_id, listing_id) DO NOTHING`,
+       ON CONFLICT (user_id, listing_id) DO NOTHING
+       RETURNING id`,
       [req.user.id, listingId]
     );
+    if (inserted.rows.length && Number(listing.rows[0].seller_id) !== Number(req.user.id)) {
+      await notify(pool, listing.rows[0].seller_id, {
+        kind: 'save',
+        title: 'Someone saved your listing',
+        body: listing.rows[0].title,
+        href: `/listing/${listingId}`,
+      });
+    }
     res.status(201).json({ saved: true });
   } catch (err) {
     console.error('saveListing failed:', err.code || 'error');
@@ -51,23 +62,7 @@ async function getSaved(req, res) {
        ORDER BY s.created_at DESC`,
       [req.user.id]
     );
-    const ids = result.rows.map((row) => row.id);
-    let images = [];
-    if (ids.length) {
-      const imageResult = await pool.query(
-        `SELECT id, listing_id, url, position FROM listing_images
-         WHERE listing_id = ANY($1::int[]) ORDER BY position ASC, id ASC`,
-        [ids]
-      );
-      images = imageResult.rows;
-    }
-    const grouped = new Map();
-    for (const image of images) {
-      const list = grouped.get(image.listing_id) || [];
-      list.push(image);
-      grouped.set(image.listing_id, list);
-    }
-    res.json(result.rows.map((listing) => ({ ...listing, images: grouped.get(listing.id) || [] })));
+    res.json(await loadImages(pool, result.rows, req));
   } catch (err) {
     console.error('getSaved failed:', err.code || 'error');
     res.status(500).json({ error: 'Something went wrong' });

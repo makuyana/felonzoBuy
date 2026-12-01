@@ -10,6 +10,19 @@ export type Account = {
   email: string;
   phone?: string | null;
   avatar_url?: string | null;
+  handle?: string | null;
+  verification_status?: string | null;
+  phone_verified_at?: string | null;
+  id_document_url?: string | null;
+  id_review_status?: string | null;
+  notify_messages?: boolean;
+  notify_offers?: boolean;
+  notify_orders?: boolean;
+  show_location?: boolean;
+  message_policy?: string | null;
+  payout_holder?: string | null;
+  payout_bank?: string | null;
+  payout_account?: string | null;
 };
 
 type AuthValue = {

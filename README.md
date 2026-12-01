@@ -19,7 +19,20 @@ npm start
 
 Put your real `DATABASE_URL` and `JWT_SECRET` in `backend/.env`. `npm run db:check` prints whether the database connected and whether the tables exist. It does not print the URL.
 
-After you pull, run migrate again. It is safe to repeat. It adds listing photos, saved items, orders, item or service columns, and `avatar_url` on users.
+After you pull, run migrate again. It is safe to repeat. It adds listing photos, saved items, orders, item or service columns, `avatar_url`, one chat thread per pair of people, offers, escrow orders, views, notifications, verification, and the settings columns.
+
+## Recommended order
+
+Home and Browse can sort by a score from `backend/ranking.js`:
+
+- Recency decays over about three days (up to 40).
+- A photo adds 15.
+- Views add 0.25 each, capped.
+- Each save adds 3. Each message or offer adds 2.
+- A verified seller adds 10. Seller rating adds 2 points per star.
+- Listings under 36 hours old get 12. Listings older than 21 days lose 18.
+
+Recently listed stays as its own sort, newest first. The owner’s own opens do not count as views, and the same person or device counts once per day.
 
 ```bash
 cd backend

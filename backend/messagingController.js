@@ -1,202 +1,316 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
+const { absoluteUrl } = require('./media');
+const { notify } = require('./notify');
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
+function sameId(left, right) {
+  return Number(left) === Number(right);
+}
 
-// function start a conversation between seller and buyer
+async function isBlocked(a, b) {
+  const result = await pool.query(
+    `SELECT 1 FROM blocks
+     WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)
+     LIMIT 1`,
+    [a, b]
+  );
+  return result.rows.length > 0;
+}
+
+async function publicUser(id) {
+  const result = await pool.query(
+    `SELECT id, first_name, last_name, avatar_url, handle,
+            (phone_verified_at IS NOT NULL OR verification_status = 'verified') AS verified
+     FROM users WHERE id = $1`,
+    [id]
+  );
+  return result.rows[0] || null;
+}
+
+async function listingCard(req, listingId) {
+  if (!listingId) return null;
+  const result = await pool.query(
+    `SELECT l.id, l.title, l.price, l.price_unit, l.status,
+            (SELECT url FROM listing_images WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS image
+     FROM listings l WHERE l.id = $1`,
+    [listingId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return { ...row, image: absoluteUrl(req, row.image) };
+}
+
+async function findPair(a, b) {
+  const result = await pool.query(
+    `SELECT * FROM conversations
+     WHERE LEAST(buyer_id, seller_id) = LEAST($1::int, $2::int)
+       AND GREATEST(buyer_id, seller_id) = GREATEST($1::int, $2::int)`,
+    [a, b]
+  );
+  return result.rows[0] || null;
+}
+
+async function findOrCreatePair(a, b, listingId) {
+  const existing = await findPair(a, b);
+  if (existing) {
+    if (listingId) {
+      await pool.query(`UPDATE conversations SET listing_id = $1 WHERE id = $2`, [listingId, existing.id]);
+      existing.listing_id = listingId;
+    }
+    return existing;
+  }
+  try {
+    const inserted = await pool.query(
+      `INSERT INTO conversations (listing_id, buyer_id, seller_id) VALUES ($1, $2, $3) RETURNING *`,
+      [listingId || null, a, b]
+    );
+    return inserted.rows[0];
+  } catch (err) {
+    if (err.code === '23505') return findPair(a, b);
+    throw err;
+  }
+}
+
+async function assertCanMessage(senderId, recipientId) {
+  if (sameId(senderId, recipientId)) {
+    const error = new Error('You cannot message yourself');
+    error.status = 400;
+    throw error;
+  }
+  if (await isBlocked(senderId, recipientId)) {
+    const error = new Error('This conversation is not available');
+    error.status = 403;
+    throw error;
+  }
+  const policy = await pool.query(`SELECT message_policy FROM users WHERE id = $1`, [recipientId]);
+  const mode = policy.rows[0]?.message_policy || 'anyone';
+  if (mode === 'nobody') {
+    const error = new Error('This person is not taking messages');
+    error.status = 403;
+    throw error;
+  }
+  if (mode === 'existing') {
+    const existing = await findPair(senderId, recipientId);
+    if (!existing) {
+      const error = new Error('This person only hears from people they already talk to');
+      error.status = 403;
+      throw error;
+    }
+  }
+}
 
 async function startConversation(req, res) {
   try {
     const { listing_id } = req.body;
-    const buyer_id = req.user.id;
+    if (!listing_id) return res.status(400).json({ error: 'listing_id is required' });
 
-    if (!listing_id) {
-      return res.status(400).json({ error: 'listing_id is required' });
-    }
-
-    // find the listing so we know who the seller is
     const listingResult = await pool.query(`SELECT * FROM listings WHERE id = $1`, [listing_id]);
-
-    if (listingResult.rows.length === 0) {
-      return res.status(404).json({ message: 'Listing not found' });
-    }
-
-    const seller_id = listingResult.rows[0].seller_id;
-
-    if (seller_id === buyer_id) {
+    if (listingResult.rows.length === 0) return res.status(404).json({ message: 'Listing not found' });
+    const listing = listingResult.rows[0];
+    if (sameId(listing.seller_id, req.user.id)) {
       return res.status(400).json({ error: 'You cannot start a conversation on your own listing' });
     }
 
+    await assertCanMessage(req.user.id, listing.seller_id);
+    const existing = await findPair(req.user.id, listing.seller_id);
+    const other = await publicUser(listing.seller_id);
+    const card = await listingCard(req, listing.id);
+    if (existing) {
+      return res.json({ ...existing, draft: false, other_user: other, listing: card });
+    }
+    return res.json({ id: null, draft: true, other_user: other, listing: card });
+  } catch (error) {
+    const status = error.status || 500;
+    if (status === 500) console.error('startConversation failed:', error.code || 'error');
+    res.status(status).json({ error: error.status ? error.message : 'Internal server error' });
+  }
+}
 
-    // check if a conversation already exists between this buyer and seller for this listing
-    const existing = await pool.query(
-      `SELECT * FROM conversations WHERE listing_id = $1 AND buyer_id = $2 AND seller_id = $3`,
-      [listing_id, buyer_id, seller_id]
-    );
+async function sendMessage(req, res) {
+  try {
+    const content = String(req.body.content || '').trim();
+    const listingId = req.body.listing_id || null;
+    let conversationId = req.body.conversation_id;
 
-    if (existing.rows.length > 0) {
-      return res.status(200).json(existing.rows[0]);
+    if (!content) return res.status(400).json({ error: 'content is required' });
+
+    let conversation;
+    if (conversationId) {
+      const found = await pool.query(`SELECT * FROM conversations WHERE id = $1`, [conversationId]);
+      if (found.rows.length === 0) return res.status(404).json({ message: 'conversation not found' });
+      conversation = found.rows[0];
+      if (!sameId(conversation.buyer_id, req.user.id) && !sameId(conversation.seller_id, req.user.id)) {
+        return res.status(403).json({ error: 'You are not part of this conversation' });
+      }
+    } else {
+      const otherId = req.body.other_user_id;
+      if (!otherId) return res.status(400).json({ error: 'conversation_id or other_user_id is required' });
+      await assertCanMessage(req.user.id, otherId);
+      conversation = await findOrCreatePair(req.user.id, otherId, listingId);
+      conversationId = conversation.id;
+    }
+
+    const otherId = sameId(conversation.buyer_id, req.user.id) ? conversation.seller_id : conversation.buyer_id;
+    if (await isBlocked(req.user.id, otherId)) {
+      return res.status(403).json({ error: 'This conversation is not available' });
     }
 
     const result = await pool.query(
-      `INSERT INTO conversations (listing_id, buyer_id, seller_id)
-       VALUES ($1, $2, $3)
+      `INSERT INTO messages (conversation_id, sender_id, content, listing_id, kind)
+       VALUES ($1, $2, $3, $4, 'text')
        RETURNING *`,
-      [listing_id, buyer_id, seller_id]
+      [conversationId, req.user.id, content, listingId]
     );
-
-    res.status(201).json(result.rows[0]);
+    if (listingId) {
+      await pool.query(`UPDATE conversations SET listing_id = $1 WHERE id = $2`, [listingId, conversationId]);
+    }
+    const sender = await publicUser(req.user.id);
+    await notify(pool, otherId, {
+      kind: 'message',
+      title: sender ? `${sender.first_name} ${sender.last_name}` : 'New message',
+      body: content.slice(0, 140),
+      href: `/conversations/${conversationId}`,
+    });
+    res.status(201).json({ ...result.rows[0], conversation_id: conversationId });
   } catch (error) {
-    console.error('Error in startConversation:', error);
+    const status = error.status || 500;
+    if (status === 500) console.error('sendMessage failed:', error.code || 'error');
+    res.status(status).json({ error: error.status ? error.message : 'Internal server error' });
+  }
+}
+
+async function getConversations(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT
+          c.id,
+          c.listing_id,
+          c.buyer_id,
+          c.seller_id,
+          c.created_at,
+          l.title AS listing_title,
+          CASE WHEN c.buyer_id = $1::int THEN c.seller_id ELSE c.buyer_id END AS other_user_id,
+          CASE
+            WHEN c.buyer_id = $1::int THEN seller.first_name || ' ' || seller.last_name
+            ELSE buyer.first_name || ' ' || buyer.last_name
+          END AS other_user_name,
+          CASE WHEN c.buyer_id = $1::int THEN seller.avatar_url ELSE buyer.avatar_url END AS other_avatar_url,
+          CASE
+            WHEN c.buyer_id = $1::int THEN (seller.phone_verified_at IS NOT NULL OR seller.verification_status = 'verified')
+            ELSE (buyer.phone_verified_at IS NOT NULL OR buyer.verification_status = 'verified')
+          END AS other_verified,
+          l.price AS listing_price,
+          l.price_unit AS listing_price_unit,
+          (
+            SELECT url FROM listing_images
+            WHERE listing_id = l.id
+            ORDER BY position ASC, id ASC
+            LIMIT 1
+          ) AS listing_image,
+          (
+            SELECT CASE WHEN kind = 'offer' THEN 'Offer · ' || content ELSE content END
+            FROM messages WHERE conversation_id = c.id
+            ORDER BY created_at DESC LIMIT 1
+          ) AS last_message,
+          (
+            SELECT created_at FROM messages WHERE conversation_id = c.id
+            ORDER BY created_at DESC LIMIT 1
+          ) AS last_message_at
+       FROM conversations c
+       LEFT JOIN listings l ON l.id = c.listing_id
+       JOIN users buyer ON buyer.id = c.buyer_id
+       JOIN users seller ON seller.id = c.seller_id
+       WHERE c.buyer_id = $1::int OR c.seller_id = $1::int
+       ORDER BY last_message_at DESC NULLS LAST`,
+      [req.user.id]
+    );
+    res.json(result.rows.map((row) => ({ ...row, listing_image: absoluteUrl(req, row.listing_image) })));
+  } catch (error) {
+    console.error('getConversations failed:', error.code || 'error');
     res.status(500).json({ error: 'Internal server error' });
   }
 }
 
-//function allows buyer and seller to message each other
-
-async function  sendMessage(req, res) {
-    try{
-        const { conversation_id, content } = req.body;
-        const sender_id  = req.user.id;
-
-        if (!conversation_id || !content) {
-            return res.status(400).json({ error: 'conversation_id and content are required' });
-        }
-
-        const conversationResult = await pool.query(`SELECT * FROM conversations WHERE id = $1`, [conversation_id]);
-
-        if (conversationResult.rows.length === 0) {
-            return res.status(404).json({message: "conversation not found"})
-        }
-
-
-        const conversation = conversationResult.rows[0];
-
-        if (conversation.buyer_id !== req.user.id && conversation.seller_id !== req.user.id) {
-            return res.status(403).json({ error: 'You are not part of this conversation' });
-        }
-
-
-        const result = await pool.query(
-            `INSERT INTO messages (conversation_id, sender_id, content)
-            VALUES ($1, $2, $3)
-            RETURNING *`,
-            [conversation_id, sender_id, content]
-        );
-
-        res.status(201).json(result.rows[0]);
-
-    } catch (error) {
-        console.error('Error in sendMessage:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
-}
-
-
-async function getConversations(req, res) {
-    try {
-        const user_id = req.user.id;
-
-        const result = await pool.query(
-            `SELECT 
-                c.id,
-                c.listing_id,
-                c.buyer_id,
-                c.seller_id,
-                c.created_at,
-                l.title AS listing_title,
-                CASE 
-                    WHEN c.buyer_id = $1 THEN seller.first_name || ' ' || seller.last_name
-                    ELSE buyer.first_name || ' ' || buyer.last_name
-                END AS other_user_name,
-                CASE WHEN c.buyer_id = $1 THEN c.seller_id ELSE c.buyer_id END AS other_user_id,
-                CASE WHEN c.buyer_id = $1 THEN seller.avatar_url ELSE buyer.avatar_url END AS other_avatar_url,
-                l.price AS listing_price,
-                l.price_unit AS listing_price_unit,
-                (
-                    SELECT url FROM listing_images
-                    WHERE listing_id = l.id
-                    ORDER BY position ASC, id ASC
-                    LIMIT 1
-                ) AS listing_image,
-                (
-                    SELECT content FROM messages 
-                    WHERE conversation_id = c.id 
-                    ORDER BY created_at DESC LIMIT 1
-                ) AS last_message,
-                (
-                    SELECT created_at FROM messages 
-                    WHERE conversation_id = c.id 
-                    ORDER BY created_at DESC LIMIT 1
-                ) AS last_message_at
-            FROM conversations c
-            JOIN listings l ON l.id = c.listing_id
-            JOIN users buyer ON buyer.id = c.buyer_id
-            JOIN users seller ON seller.id = c.seller_id
-            WHERE c.buyer_id = $1 OR c.seller_id = $1
-            ORDER BY last_message_at DESC NULLS LAST`,
-            [user_id]
-        );
-
-        res.json(result.rows);
-
-     } catch (error) {
-        console.error('Error in getConversations:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
- }
-
-
 async function getConversationMessages(req, res) {
-    try{
-        const {id} = req.params;
-        const user_id = req.user.id;
-
-        const result = await pool.query(`SELECT * FROM conversations WHERE id = $1`, [id]);
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({message: "conversation not found"})
-        }
-
-        const conversation = result.rows[0];
-
-        if (conversation.buyer_id !== req.user.id && conversation.seller_id !== req.user.id){
-            return res.status(403).json({ error: 'You are not part of this conversation' });
-        }
-
-        const messagesResult = await pool.query(
-             `SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC`,
-            [id]
-        );
-
-        const otherId = Number(conversation.buyer_id) === Number(user_id)
-          ? conversation.seller_id
-          : conversation.buyer_id;
-        const other = await pool.query(
-          `SELECT id, first_name, last_name, avatar_url FROM users WHERE id = $1`,
-          [otherId]
-        );
-        const listing = await pool.query(
-          `SELECT l.id, l.title, l.price, l.price_unit,
-                  (SELECT url FROM listing_images WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS image
-           FROM listings l WHERE l.id = $1`,
-          [conversation.listing_id]
-        );
-
-        res.status(200).json({
-          messages: messagesResult.rows,
-          other_user: other.rows[0] || null,
-          listing: listing.rows[0] || null,
-        });
-
-     } catch (error) {
-        console.error('Error in getConversationMEssages:', error);
-        res.status(500).json({ error: 'Internal server error' });
+  try {
+    const { id } = req.params;
+    const found = await pool.query(`SELECT * FROM conversations WHERE id = $1`, [id]);
+    if (found.rows.length === 0) return res.status(404).json({ message: 'conversation not found' });
+    const conversation = found.rows[0];
+    if (!sameId(conversation.buyer_id, req.user.id) && !sameId(conversation.seller_id, req.user.id)) {
+      return res.status(403).json({ error: 'You are not part of this conversation' });
     }
-}
- 
 
-module.exports = { startConversation, sendMessage, getConversations, getConversationMessages };
+    const messagesResult = await pool.query(
+      `SELECT m.*,
+              o.amount AS offer_amount,
+              o.counter_amount AS offer_counter_amount,
+              o.status AS offer_status,
+              o.buyer_id AS offer_buyer_id,
+              o.seller_id AS offer_seller_id,
+              o.listing_id AS offer_listing_id,
+              o.order_id AS offer_order_id,
+              li.title AS listing_title,
+              li.price AS listing_price,
+              li.price_unit AS listing_price_unit,
+              (SELECT url FROM listing_images WHERE listing_id = li.id ORDER BY position ASC, id ASC LIMIT 1) AS listing_image
+       FROM messages m
+       LEFT JOIN offers o ON o.id = m.offer_id
+       LEFT JOIN listings li ON li.id = m.listing_id
+       WHERE m.conversation_id = $1
+       ORDER BY m.created_at ASC`,
+      [id]
+    );
+
+    const otherId = sameId(conversation.buyer_id, req.user.id) ? conversation.seller_id : conversation.buyer_id;
+    const messages = messagesResult.rows.map((row) => ({
+      ...row,
+      listing_image: absoluteUrl(req, row.listing_image),
+      offer: row.offer_id
+        ? {
+            id: row.offer_id,
+            amount: row.offer_amount,
+            counter_amount: row.offer_counter_amount,
+            status: row.offer_status,
+            buyer_id: row.offer_buyer_id,
+            seller_id: row.offer_seller_id,
+            listing_id: row.offer_listing_id,
+            order_id: row.offer_order_id,
+          }
+        : null,
+      listing: row.listing_id
+        ? {
+            id: row.listing_id,
+            title: row.listing_title,
+            price: row.listing_price,
+            price_unit: row.listing_price_unit,
+            image: absoluteUrl(req, row.listing_image),
+          }
+        : null,
+    }));
+
+    res.json({
+      messages,
+      other_user: await publicUser(otherId),
+      listing: await listingCard(req, conversation.listing_id),
+    });
+  } catch (error) {
+    console.error('getConversationMessages failed:', error.code || 'error');
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+module.exports = {
+  startConversation,
+  sendMessage,
+  getConversations,
+  getConversationMessages,
+  findOrCreatePair,
+  assertCanMessage,
+  pool,
+};
