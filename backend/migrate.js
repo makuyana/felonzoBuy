@@ -23,9 +23,10 @@ CREATE TABLE IF NOT EXISTS users (
 
 pool.query(createUsersTable, (err) => {
   if (err) {
-    console.error('Migration failed:', err);
+    console.error('users migration failed:', err.code || 'error');
+    process.exitCode = 1;
   } else {
-    console.log('users table created successfully');
+    console.log('users table ready');
   }
   pool.end();
 });

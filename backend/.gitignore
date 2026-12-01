@@ -1,0 +1,3 @@
+# Local backend files. Do not commit secrets or installed packages.
+.env
+node_modules/

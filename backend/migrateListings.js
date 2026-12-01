@@ -23,9 +23,10 @@ CREATE TABLE IF NOT EXISTS listings (
 
 pool.query(createListingsTable, (err) => {
   if (err) {
-    console.error('Migration failed:', err);
+    console.error('listings migration failed:', err.code || 'error');
+    process.exitCode = 1;
   } else {
-    console.log('listings table created successfully');
+    console.log('listings table ready');
   }
   pool.end();
 });

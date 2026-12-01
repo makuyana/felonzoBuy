@@ -19,9 +19,10 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 pool.query(createReviewsTable, (err) => {
   if (err) {
-    console.error('Migration failed:', err);
+    console.error('reviews migration failed:', err.code || 'error');
+    process.exitCode = 1;
   } else {
-    console.log('reviews table created successfully');
+    console.log('reviews table ready');
   }
   pool.end();
 });

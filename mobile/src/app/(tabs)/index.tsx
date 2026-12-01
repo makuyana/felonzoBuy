@@ -1,29 +1,24 @@
-import { useEffect, useState } from 'react';
-
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import {
-  View,
-  Text,
-  TextInput,
   Pressable,
-  StyleSheet,
   ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
-import { ThemedView } from '@/components/themed-view';
-
-import { Platform } from 'react-native';
-import { useRouter } from 'expo-router';
-
-
-const CATEGORIES = [
-  { name: 'All', icon: '✨' },
-  { name: 'Cars', icon: '🚗' },
-  { name: 'Tech', icon: '📱' },
-  { name: 'Home', icon: '🏠' },
-  { name: 'Fashion', icon: '👕' },
-  { name: 'Sports', icon: '⚽' },
-  { name: 'Books', icon: '📚' },
-];
+import { useAuth } from '@/auth/auth-context';
+import { CardSkeleton } from '@/components/skeleton';
+import { KindFilters } from '@/components/kind-filters';
+import { ListingCard } from '@/components/listing-card';
+import { ListingPhoto } from '@/components/listing-photo';
+import { API_URL, authHeaders } from '@/constants/api';
+import { BrandLockup, Screen } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
 
 type Listing = {
   id: number | string;
@@ -31,453 +26,297 @@ type Listing = {
   category: string;
   price: number | string;
   location: string;
+  listing_kind?: string;
+  price_unit?: string | null;
+  cover?: string | null;
+  images?: { url: string }[];
+  score?: number;
+  created_at?: string;
 };
 
 export default function HomeScreen() {
-  const router = useRouter(); // ← ADDED
+  const router = useRouter();
+  const { token } = useAuth();
 
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
+  const [category, setCategory] = useState('All');
+  const cacheKey = `home:${kind}:${category}`;
+  const cached = readCache<Listing[]>(cacheKey);
+  const [listings, setListings] = useState<Listing[]>(cached || []);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState<boolean>(!cached);
+  const { width } = useWindowDimensions();
 
-  const API_URL = Platform.OS === 'web' 
-  ? 'http://localhost:3000' 
-  : 'http://192.168.1.105:3000';
-
-  const fetchListings = async () => {
+  const fetchListings = useCallback(async (force = false) => {
+    const key = `home:${kind}:${category}`;
+    if (!force && isFresh(key, 20000)) {
+      const stored = readCache<Listing[]>(key);
+      if (stored) setListings(stored);
+      setLoading(false);
+      return;
+    }
     try {
-      const response = await fetch(`${API_URL}/listings`);
-
-      if (!response.ok) {
-        throw new Error(
-          `Server error: ${response.status}`
-        );
-      }
-
+      const params = new URLSearchParams({ limit: '24' });
+      if (kind !== 'all') params.set('kind', kind);
+      if (category !== 'All') params.set('category', category);
+      const response = await fetch(`${API_URL}/listings?${params.toString()}`);
+      if (!response.ok) throw new Error(`Server error: ${response.status}`);
       const data: Listing[] = await response.json();
-
-      setListings(data);
+      const rows = Array.isArray(data) ? data : [];
+      writeCache(key, rows);
+      setListings(rows);
     } catch (error) {
       console.error('Error fetching listings:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [kind, category]);
 
-  useEffect(() => {
-    fetchListings();
-  }, []);
+  useFocusEffect(useCallback(() => {
+    fetchListings(false);
+    if (!token || isFresh('unread', 20000)) return;
+    fetch(`${API_URL}/notifications`, { headers: authHeaders(token) })
+      .then((response) => response.json())
+      .then((data) => {
+        writeCache('unread', data);
+        setUnread(Number(data.unread) || 0);
+      })
+      .catch(() => {});
+  }, [fetchListings, token]));
+
+  const visible = listings.filter((item) => {
+    const itemKind = item.listing_kind || 'item';
+    if (kind !== 'all' && itemKind !== kind) return false;
+    if (category !== 'All' && item.category !== category) return false;
+    return true;
+  });
+  const recommended = [...visible].sort((a, b) => (b.score || 0) - (a.score || 0));
+  const recent = [...visible].sort(
+    (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime(),
+  );
+  const featured = recommended.slice(0, 6);
 
   return (
-    <ThemedView style={styles.container}>
-
-      {/* HEADER */}
+    <Screen>
       <View style={styles.header}>
-        <View style={styles.logoContainer}>
-          <View style={styles.logoBox}>
-            <Text style={styles.logoLetter}>F</Text>
-          </View>
-
-          <Text style={styles.logoText}>
-            Felonzo
-            <Text style={styles.logoGreen}>Buy</Text>
-          </Text>
-        </View>
-
-        <Pressable style={styles.profileButton}>
-          <Text style={styles.profileIcon}>👤</Text>
+        <BrandLockup />
+        <View style={styles.headerSpacer} />
+        <Pressable
+          accessibilityLabel="Search"
+          onPress={() => router.push('/search')}
+          style={styles.bell}
+        >
+          <Ionicons name="search-outline" size={22} color={color.ink} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Notifications"
+          onPress={() => router.push(token ? '/notifications' : '/login')}
+          style={styles.bell}
+        >
+          <Ionicons name="notifications-outline" size={22} color={color.ink} />
+          {unread > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
+            </View>
+          ) : null}
         </Pressable>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
       >
-
-        {/* SEARCH */}
-        <View style={styles.searchContainer}>
-          <Text style={styles.searchIcon}>⌕</Text>
-
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search marketplace..."
-            placeholderTextColor="#888"
-          />
+        <View style={styles.hero}>
+          <Text style={styles.kicker}>Buyer protection</Text>
+          <Text style={styles.heroTitle}>Held until it arrives</Text>
+          <Text style={styles.heroBody}>
+            Pay FelonzoBuy. The seller is paid when you confirm delivery.
+          </Text>
+          <View style={styles.stitch} />
         </View>
 
-        {/* CATEGORIES */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Categories
-          </Text>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categoryScroll}
-          >
-            {CATEGORIES.map((category) => (
-              <Pressable
-                key={category.name}
-                style={[
-                  styles.categoryButton,
-                  category.name === 'All' &&
-                    styles.categoryActive,
-                ]}
-              >
-                <Text style={styles.categoryIcon}>
-                  {category.icon}
-                </Text>
-
-                <Text
-                  style={[
-                    styles.categoryText,
-                    category.name === 'All' &&
-                      styles.categoryTextActive,
-                  ]}
-                >
-                  {category.name}
-                </Text>
+        {featured.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featureRow}>
+            {featured.map((item) => (
+              <Pressable key={`feature-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={styles.feature}>
+                <ListingPhoto
+                  url={item.cover || item.images?.[0]?.url}
+                  category={item.category}
+                  style={styles.featurePhoto}
+                />
+                <Text style={styles.featureTitle} numberOfLines={1}>{item.title}</Text>
               </Pressable>
             ))}
           </ScrollView>
+        ) : null}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Categories</Text>
+          <KindFilters
+            kind={kind}
+            category={category}
+            onKind={(value) => {
+              setKind(value);
+              setCategory('All');
+            }}
+            onCategory={setCategory}
+          />
         </View>
 
-        {/* RECENTLY LISTED HEADER */}
         <View style={styles.listingHeader}>
-          <Text style={styles.sectionTitle}>
-            Recently listed
-          </Text>
-
-          <Pressable>
-            <Text style={styles.seeAll}>
-              See all
-            </Text>
+          <Text style={styles.sectionTitle}>Recommended</Text>
+          <Pressable onPress={() => router.push('/browse')} hitSlop={8}>
+            <Text style={styles.seeAll}>See all</Text>
           </Pressable>
         </View>
-
-        {/* LISTINGS */}
-        {loading ? (
-          <Text style={styles.loadingText}>
-            Loading listings...
-          </Text>
-        ) : listings.length === 0 ? (
-          <Text style={styles.loadingText}>
-            No listings found.
-          </Text>
+        {loading && listings.length === 0 ? (
+          <View style={styles.grid}>
+            <CardSkeleton width={(width - 60) / 2} />
+            <CardSkeleton width={(width - 60) / 2} />
+          </View>
+        ) : recommended.length === 0 ? (
+          <Text style={styles.status}>No listings yet</Text>
         ) : (
-          <View style={styles.listingsGrid}>
-            {listings.map((item) => (
-              <Pressable
-                key={item.id}
-                style={styles.listingCard}
-                onPress={() => router.push(`/listing/${item.id}`)}
-              >
-
-                {/* IMAGE PLACEHOLDER */}
-                <View style={styles.imagePlaceholder}>
-                  <Text style={styles.imageIcon}>
-                    📦
-                  </Text>
-
-                  <View style={styles.categoryBadge}>
-                    <Text
-                      style={styles.categoryBadgeText}
-                    >
-                      {item.category}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* LISTING INFORMATION */}
-                <View style={styles.listingInfo}>
-
-                  <Text style={styles.price}>
-                    R
-                    {Number(item.price).toLocaleString()}
-                  </Text>
-
-                  <Text
-                    style={styles.listingTitle}
-                    numberOfLines={1}
-                  >
-                    {item.title}
-                  </Text>
-
-                  <View style={styles.listingBottom}>
-                    <Text
-                      style={styles.location}
-                      numberOfLines={1}
-                    >
-                      📍 {item.location}
-                    </Text>
-
-                    <Text style={styles.date}>
-                      New
-                    </Text>
-                  </View>
-
-                </View>
-
-              </Pressable>
+          <View style={styles.grid}>
+            {recommended.map((item) => (
+              <ListingCard key={`rec-${item.id}`} item={item} onPress={() => router.push(`/listing/${item.id}`)} />
             ))}
           </View>
         )}
 
+        <View style={styles.listingHeader}>
+          <Text style={styles.sectionTitle}>Recently listed</Text>
+        </View>
+        {recent.length > 0 ? (
+          <View style={styles.grid}>
+            {recent.map((item) => (
+              <ListingCard key={`new-${item.id}`} item={item} showNew onPress={() => router.push(`/listing/${item.id}`)} />
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
-
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 30,
-  },
-
-  /* HEADER */
-
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 55,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eeeeee',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 12,
   },
-
-  logoContainer: {
-    flexDirection: 'row',
+  headerSpacer: { flex: 1 },
+  bell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 0,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: color.accent,
     alignItems: 'center',
-  },
-
-  logoBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#3f9642',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
+    paddingHorizontal: 4,
   },
-
-  logoLetter: {
-    color: '#ffffff',
-    fontSize: 19,
-    fontWeight: '800',
-  },
-
-  logoText: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#111111',
-  },
-
-  logoGreen: {
-    color: '#3f9642',
-  },
-
-  profileButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#f3f4f6',
-    justifyContent: 'center',
-    alignItems: 'center',
+  badgeText: { fontFamily: font.medium, fontSize: 10, color: color.onAccent, fontWeight: '500' },
+  hero: {
+    marginTop: 8,
+    padding: 16,
+    borderRadius: radius.panel,
+    backgroundColor: color.card,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: color.hairline,
+    gap: 4,
   },
-
-  profileIcon: {
-    fontSize: 19,
+  kicker: { fontFamily: font.medium, fontSize: 12, color: color.accent, fontWeight: '500' },
+  heroTitle: { fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink, fontWeight: '500' },
+  heroBody: { fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: color.secondary },
+  stitch: { width: 28, height: 2, backgroundColor: color.accent, marginTop: 8 },
+  featureRow: { gap: 12, paddingTop: 16 },
+  feature: { width: 148, gap: 8 },
+  featurePhoto: { width: 148, height: 96, borderRadius: radius.card },
+  featureTitle: { fontFamily: font.medium, fontSize: 13, color: color.ink, fontWeight: '500' },
+  pressed: {
+    opacity: 0.72,
   },
-
-  /* SEARCH */
-
-  searchContainer: {
-    height: 50,
-    backgroundColor: '#f7f7f7',
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
-    borderRadius: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    marginTop: 18,
-    marginBottom: 22,
+  scrollContent: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
-
-  searchIcon: {
-    fontSize: 25,
-    color: '#888',
-    marginRight: 8,
-  },
-
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: '#222',
-  },
-
-  /* CATEGORIES */
-
   section: {
-    marginBottom: 22,
+    marginTop: 32,
   },
-
   sectionTitle: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#111111',
-    marginBottom: 12,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 24,
+    color: color.ink,
+    fontWeight: '500',
+    marginBottom: 8,
   },
-
+  categoryBleed: {
+    marginHorizontal: -24,
+  },
   categoryScroll: {
-    paddingRight: 10,
+    paddingHorizontal: 24,
+    gap: 8,
   },
-
-  categoryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f7f7f7',
+  category: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#e4e4e4',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 18,
-    marginRight: 10,
-  },
-
-  categoryActive: {
-    backgroundColor: '#3f9642',
-    borderColor: '#3f9642',
-  },
-
-  categoryIcon: {
-    fontSize: 16,
-    marginRight: 6,
-  },
-
-  categoryText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#444',
-  },
-
-  categoryTextActive: {
-    color: '#ffffff',
-  },
-
-  /* LISTING HEADER */
-
-  listingHeader: {
+    borderColor: color.hairline,
+    backgroundColor: color.raised,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
+    gap: 8,
   },
-
+  categoryActive: {
+    backgroundColor: color.accent,
+    borderColor: color.accent,
+  },
+  categoryText: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    color: color.secondary,
+    fontWeight: '500',
+  },
+  categoryTextActive: {
+    color: color.onAccent,
+  },
+  listingHeader: {
+    marginTop: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   seeAll: {
-    color: '#3f9642',
+    fontFamily: font.medium,
     fontSize: 14,
-    fontWeight: '600',
+    lineHeight: 20,
+    color: color.secondary,
+    fontWeight: '500',
+    marginBottom: 8,
   },
-
-  loadingText: {
+  status: {
+    marginTop: 24,
     textAlign: 'center',
-    marginTop: 30,
-    color: '#777777',
+    fontFamily: font.regular,
     fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
   },
-
-  /* LISTINGS */
-
-  listingsGrid: {
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-
-  listingCard: {
-    width: '48%',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#eeeeee',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-
-  imagePlaceholder: {
-    height: 155,
-    backgroundColor: '#eeeeee',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-
-  imageIcon: {
-    fontSize: 40,
-  },
-
-  categoryBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-
-  categoryBadgeText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '700',
-  },
-
-  listingInfo: {
-    padding: 10,
-  },
-
-  price: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111111',
-  },
-
-  listingTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#444444',
-    marginTop: 3,
-  },
-
-  listingBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 9,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f1f1',
-  },
-
-  location: {
-    flex: 1,
-    fontSize: 10,
-    color: '#777777',
-    marginRight: 4,
-  },
-
-  date: {
-    fontSize: 9,
-    color: '#999999',
+    gap: 12,
   },
 });

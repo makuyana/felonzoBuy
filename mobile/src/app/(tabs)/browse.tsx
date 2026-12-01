@@ -1,18 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
-} from 'react-native';
-
-import { useRouter } from 'expo-router';
-
-import { ThemedView } from '@/components/themed-view';
+import { CardSkeleton } from '@/components/skeleton';
+import { KindFilters } from '@/components/kind-filters';
+import { ListingCard } from '@/components/listing-card';
+import { API_URL } from '@/constants/api';
+import { Screen, SearchField } from '@/components/ui';
+import { color, font } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
 
 type Listing = {
   id: number | string;
@@ -20,288 +17,242 @@ type Listing = {
   category: string;
   price: number | string;
   location: string;
+  listing_kind?: string;
+  price_unit?: string | null;
+  cover?: string | null;
+  images?: { url: string }[];
+  score?: number;
+  created_at?: string;
 };
 
 export default function BrowseScreen() {
   const router = useRouter();
 
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
+  const [category, setCategory] = useState('All');
+  const [sort, setSort] = useState<'recommended' | 'recent'>('recommended');
+  const cacheKey = `browse:${kind}:${category}:${sort}`;
+  const cached = readCache<Listing[]>(cacheKey);
+  const [listings, setListings] = useState<Listing[]>(cached || []);
+  const [loading, setLoading] = useState<boolean>(!cached);
+  const [offset, setOffset] = useState(cached?.length || 0);
+  const [hasMore, setHasMore] = useState(true);
+  const { width } = useWindowDimensions();
 
-  const API_URL = Platform.OS === 'web'
-    ? 'http://localhost:3000'
-    : 'http://192.168.43.173:3000';
-
-  const fetchListings = async () => {
-    try {
-      const response = await fetch(`${API_URL}/listings`);
-
-      if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
+  const fetchListings = useCallback(async (force = false, nextOffset = 0) => {
+    const key = `browse:${kind}:${category}:${sort}`;
+    if (!force && nextOffset === 0 && isFresh(key, 20000)) {
+      const stored = readCache<Listing[]>(key);
+      if (stored) {
+        setListings(stored);
+        setOffset(stored.length);
+        setLoading(false);
+        return;
       }
-
+    }
+    try {
+      const params = new URLSearchParams({
+        limit: '24',
+        offset: String(nextOffset),
+        sort: sort === 'recommended' ? 'recommended' : 'recent',
+      });
+      if (kind !== 'all') params.set('kind', kind);
+      if (category !== 'All') params.set('category', category);
+      const response = await fetch(`${API_URL}/listings?${params.toString()}`);
+      if (!response.ok) throw new Error(`Server error: ${response.status}`);
       const data: Listing[] = await response.json();
-      setListings(data);
+      const rows = Array.isArray(data) ? data : [];
+      setHasMore(rows.length === 24);
+      setListings((current) => {
+        const next = nextOffset === 0 ? rows : [...current, ...rows];
+        if (nextOffset === 0) writeCache(key, next);
+        return next;
+      });
+      setOffset(nextOffset + rows.length);
     } catch (error) {
       console.error('Error fetching listings:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [kind, category, sort]);
 
-  useEffect(() => {
-    fetchListings();
-  }, []);
+  useFocusEffect(useCallback(() => {
+    fetchListings(false, 0);
+  }, [fetchListings]));
 
-  // Filter by title or location, same idea as the search on Home
   const filteredListings = listings.filter((item) => {
+    const itemKind = item.listing_kind || 'item';
+    if (kind !== 'all' && itemKind !== kind) return false;
+    if (category !== 'All' && item.category !== category) return false;
     const query = searchQuery.toLowerCase();
     return (
       item.title.toLowerCase().includes(query) ||
       item.location.toLowerCase().includes(query)
     );
   });
+  const ordered = [...filteredListings].sort((a, b) => {
+    if (sort === 'recent') {
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    }
+    return (b.score || 0) - (a.score || 0);
+  });
 
   return (
-    <ThemedView style={styles.container}>
+    <Screen>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
       >
-
-        {/* HEADER */}
         <View style={styles.headerRow}>
-          <Text style={styles.title}>Explore Marketplace</Text>
+          <Text style={styles.title}>Browse</Text>
+          <Text style={styles.count}>{listings.length} listed</Text>
+        </View>
 
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>
-              {listings.length} items live
-            </Text>
+        <SearchField
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onClear={() => setSearchQuery('')}
+        />
+
+        <View style={styles.sortRow}>
+          <Pressable onPress={() => setSort('recommended')}>
+            <Text style={[styles.sort, sort === 'recommended' && styles.sortOn]}>Recommended</Text>
+          </Pressable>
+          <Pressable onPress={() => setSort('recent')}>
+            <Text style={[styles.sort, sort === 'recent' && styles.sortOn]}>Recently listed</Text>
+          </Pressable>
+        </View>
+
+        <KindFilters
+          kind={kind}
+          category={category}
+          onKind={(value) => {
+            setKind(value);
+            setCategory('All');
+          }}
+          onCategory={setCategory}
+        />
+
+        {loading && listings.length === 0 ? (
+          <View style={styles.grid}>
+            <CardSkeleton width={(width - 60) / 2} />
+            <CardSkeleton width={(width - 60) / 2} />
           </View>
-        </View>
-
-        {/* SEARCH */}
-        <View style={styles.searchContainer}>
-          <Text style={styles.searchIcon}>⌕</Text>
-
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search cars, phones, gear..."
-            placeholderTextColor="#888"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')}>
-              <Text style={styles.clearIcon}>✕</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* GRID */}
-        {loading ? (
-          <Text style={styles.loadingText}>Loading listings...</Text>
-        ) : filteredListings.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>📦</Text>
+        ) : ordered.length === 0 ? (
+          <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No items found</Text>
-            <Text style={styles.emptySubtitle}>
-              Try searching for something else
-            </Text>
+            <Text style={styles.emptyBody}>Try another word or place</Text>
           </View>
         ) : (
-          <View style={styles.listingsGrid}>
-            {filteredListings.map((item) => (
-              <Pressable
+          <View style={styles.grid}>
+            {ordered.map((item) => (
+              <ListingCard
                 key={item.id}
-                style={styles.listingCard}
+                item={item}
                 onPress={() => router.push(`/listing/${item.id}`)}
-              >
-                <View style={styles.imagePlaceholder}>
-                  <Text style={styles.imageIcon}>📦</Text>
-                </View>
-
-                <View style={styles.listingInfo}>
-                  <Text style={styles.price}>
-                    R{Number(item.price).toLocaleString()}
-                  </Text>
-
-                  <Text style={styles.listingTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-
-                  <Text style={styles.location} numberOfLines={1}>
-                    📍 {item.location}
-                  </Text>
-                </View>
-              </Pressable>
+              />
             ))}
           </View>
         )}
-
+        {hasMore && listings.length > 0 ? (
+          <Pressable onPress={() => fetchListings(true, offset)} style={styles.more}>
+            <Text style={styles.sortOn}>More</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
-    paddingBottom: 30,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
+    gap: 16,
   },
-
-  /* HEADER */
-
   headerRow: {
     flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  countBadge: {
-    backgroundColor: '#eef6ee',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-
-  countBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#3f9642',
-  },
-
-  /* SEARCH */
-
-  searchContainer: {
-    height: 48,
-    backgroundColor: '#f7f7f7',
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
-    borderRadius: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    marginBottom: 20,
-  },
-
-  searchIcon: {
-    fontSize: 22,
-    color: '#888',
-    marginRight: 8,
-  },
-
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: '#222',
-  },
-
-  clearIcon: {
-    fontSize: 15,
-    color: '#888',
-    paddingLeft: 8,
-  },
-
-  /* EMPTY STATE */
-
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-    backgroundColor: '#fafafa',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#e5e5e5',
-  },
-
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-    opacity: 0.5,
-  },
-
-  emptyTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#444',
-  },
-
-  emptySubtitle: {
+  count: {
+    fontFamily: font.mono,
     fontSize: 12,
-    color: '#999',
-    marginTop: 4,
+    lineHeight: 16,
+    color: color.muted,
+    fontVariant: ['tabular-nums'],
   },
-
-  loadingText: {
+  status: {
+    marginTop: 16,
     textAlign: 'center',
-    marginTop: 30,
-    color: '#777777',
+    fontFamily: font.regular,
     fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
   },
-
-  /* GRID */
-
-  listingsGrid: {
+  empty: {
+    marginTop: 24,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyTitle: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
+  },
+  emptyBody: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+  },
+  filters: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  chip: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: color.raised,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: color.accent,
+    borderColor: color.accent,
+  },
+  chipText: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    color: color.secondary,
+    fontWeight: '500',
+  },
+  chipTextActive: {
+    color: color.onAccent,
+  },
+  sortRow: { flexDirection: 'row', gap: 16 },
+  sort: { fontFamily: font.medium, fontSize: 14, color: color.muted, fontWeight: '500' },
+  sortOn: { color: color.ink },
+  more: { alignItems: 'center', paddingVertical: 16 },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-
-  listingCard: {
-    width: '48%',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#eeeeee',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-
-  imagePlaceholder: {
-    height: 135,
-    backgroundColor: '#eeeeee',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  imageIcon: {
-    fontSize: 36,
-  },
-
-  listingInfo: {
-    padding: 10,
-  },
-
-  price: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111111',
-  },
-
-  listingTitle: {
-    fontSize: 12,
-    color: '#444444',
-    marginTop: 2,
-  },
-
-  location: {
-    fontSize: 10,
-    color: '#999999',
-    marginTop: 4,
+    gap: 12,
   },
 });

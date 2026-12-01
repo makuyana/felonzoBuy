@@ -1,30 +1,46 @@
-import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, StyleSheet } from 'react-native';
+import { Tabs } from 'expo-router';
+import { ComponentProps } from 'react';
+import { ColorValue, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { color, font } from '@/constants/brand';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+function TabIcon({ name, tint }: { name: IconName; tint: ColorValue }) {
+  return (
+    <View style={styles.slot}>
+      <Ionicons name={name} size={18} color={tint} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#3f9642',
-        tabBarInactiveTintColor: '#9ca3af',
+        tabBarActiveTintColor: color.accent,
+        tabBarInactiveTintColor: color.muted,
         tabBarStyle: {
-          height: 78,
+          height: 68 + insets.bottom,
           paddingTop: 8,
-          paddingBottom: 10,
-          backgroundColor: '#ffffff',
+          paddingBottom: 8 + insets.bottom,
+          backgroundColor: color.bg,
           borderTopWidth: 1,
-          borderTopColor: '#eeeeee',
-          elevation: 10,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 8,
+          borderTopColor: color.hairline,
+          elevation: 0,
+          shadowOpacity: 0,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
+          fontFamily: font.regular,
+          fontSize: 12,
+          lineHeight: 16,
+          fontWeight: '400',
+          marginTop: 2,
         },
       }}
     >
@@ -32,72 +48,39 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'home' : 'home-outline'}
-              size={24}
-              color={color}
-            />
-          ),
+          tabBarIcon: ({ color: tint }) => <TabIcon name="home-outline" tint={tint} />,
         }}
       />
-
       <Tabs.Screen
         name="browse"
         options={{
           title: 'Browse',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'layers' : 'layers-outline'}
-              size={24}
-              color={color}
-            />
-          ),
+          tabBarIcon: ({ color: tint }) => <TabIcon name="layers-outline" tint={tint} />,
         }}
       />
-
       <Tabs.Screen
         name="sell"
         options={{
           title: 'Sell',
           tabBarIcon: () => (
-            <View style={styles.sellButton}>
-              <Ionicons name="add" size={30} color="#ffffff" />
+            <View style={styles.sell}>
+              <Ionicons name="add" size={18} color={color.onAccent} />
             </View>
           ),
-          tabBarLabelStyle: {
-            color: '#3f9642',
-            fontSize: 11,
-            fontWeight: '700',
-          },
         }}
       />
-
       <Tabs.Screen
         name="inbox"
         options={{
           title: 'Inbox',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubble' : 'chatbubble-outline'}
-              size={24}
-              color={color}
-            />
-          ),
+          tabBarIcon: ({ color: tint }) => <TabIcon name="chatbubble-outline" tint={tint} />,
         }}
       />
-
       <Tabs.Screen
         name="profile"
         options={{
           title: 'You',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'person' : 'person-outline'}
-              size={24}
-              color={color}
-            />
-          ),
+          tabBarIcon: ({ color: tint }) => <TabIcon name="person-outline" tint={tint} />,
         }}
       />
     </Tabs>
@@ -105,18 +88,18 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  sellButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#3f9642',
-    justifyContent: 'center',
+  slot: {
+    width: 28,
+    height: 24,
     alignItems: 'center',
-    marginTop: -22,
-    shadowColor: '#3f9642',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
+    justifyContent: 'center',
+  },
+  sell: {
+    width: 28,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: color.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

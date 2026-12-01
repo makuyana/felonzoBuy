@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
-
+import { useRouter, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
-  View,
-  Text,
   Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
-  ActivityIndicator,
   RefreshControl,
-  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
-import { router } from 'expo-router';
-
-import { useRouter, useFocusEffect } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
-import { ThemedView } from '@/components/themed-view';
+import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/components/avatar';
+import { VerifiedMark } from '@/components/verified';
+import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
+import { API_URL, authHeaders } from '@/constants/api';
+import { PrimaryButton, Screen } from '@/components/ui';
+import { color, font, radius } from '@/constants/brand';
+import { isFresh, readCache, writeCache } from '@/lib/cache';
+import { Skeleton } from '@/components/skeleton';
 
 type Conversation = {
   id: number;
@@ -26,48 +27,42 @@ type Conversation = {
   created_at: string;
   listing_title: string;
   other_user_name: string;
+  other_user_id?: number;
+  other_avatar_url?: string | null;
+  other_verified?: boolean;
+  listing_image?: string | null;
   last_message: string | null;
   last_message_at: string | null;
+  unread_count?: number;
 };
 
 export default function InboxScreen() {
   const router = useRouter();
+  const { user, token, ready } = useAuth();
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedInbox = readCache<Conversation[]>('inbox');
+  const [conversations, setConversations] = useState<Conversation[]>(cachedInbox || []);
+  const [loading, setLoading] = useState(!cachedInbox);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  // Use localhost for web and your computer's LAN IP for a physical phone.
-  const API_URL =
-    Platform.OS === 'web'
-      ? 'http://localhost:3000'
-      : 'http://192.168.43.173:3000';
-
-  // Fetch the conversations belonging to the logged-in user.
-  const fetchConversations = useCallback(async () => {
+  const fetchConversations = useCallback(async (force = false) => {
+    if (!force && isFresh('inbox', 15000)) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       setError('');
 
-      const token =
-        Platform.OS === 'web'
-          ? null
-          : await SecureStore.getItemAsync('token');
-
-      // If you also store your token on web, replace this with
-      // your web-compatible token retrieval method.
-      if (Platform.OS !== 'web' && !token) {
+      if (!token) {
         setConversations([]);
-        setError('Please log in to view your messages.');
         return;
       }
 
       const response = await fetch(`${API_URL}/conversations`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: authHeaders(token),
       });
 
       if (!response.ok) {
@@ -75,8 +70,9 @@ export default function InboxScreen() {
       }
 
       const data: Conversation[] = await response.json();
-
-      setConversations(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : [];
+      writeCache('inbox', rows);
+      setConversations(rows);
     } catch (err) {
       console.error('Error fetching conversations:', err);
       setError(
@@ -86,21 +82,19 @@ export default function InboxScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [API_URL]);
+  }, [token]);
 
-  // Load messages when the screen opens and whenever it regains focus.
   useFocusEffect(
     useCallback(() => {
-      fetchConversations();
+      fetchConversations(false);
     }, [fetchConversations]),
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchConversations();
+    fetchConversations(true);
   };
 
-  // Format the date of the most recent message.
   const formatTime = (isoString: string | null) => {
     if (!isoString) return '';
 
@@ -108,251 +102,228 @@ export default function InboxScreen() {
 
     if (Number.isNaN(date.getTime())) return '';
 
-    return date.toLocaleDateString('en-ZA', {
-      day: 'numeric',
-      month: 'short',
-    });
+    const now = new Date();
+    const sameDay = date.toDateString() === now.toDateString();
+    if (sameDay) {
+      return date.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
+    }
+    return date.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   };
 
-  // Open the selected conversation.
-  const openConversation = (conversationId: number) => {
-        router.push({
-    pathname: '/conversation/[id]',
-    params: { id: '123' },
-  });};
+  const openConversation = (chat: Conversation) => {
+    router.push(
+      `/conversations/${chat.id}?name=${encodeURIComponent(chat.other_user_name)}&listing=${encodeURIComponent(chat.listing_title)}`,
+    );
+  };
 
-  // const openConversation = (conversationId: number) => {
-  //   router.push(`/conversation/${conversationId}`);
-  // };
+  if (!ready) return <Screen />;
+  if (!user) {
+    return (
+      <SignInGate
+        title="Sign in to read messages"
+        body="Conversations about a listing stay with your account."
+      />
+    );
+  }
 
   return (
-    <ThemedView style={styles.container}>
+    <Screen>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
         <Text style={styles.title}>Messages</Text>
 
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#3f9642" />
-            <Text style={styles.loadingText}>Loading messages...</Text>
+        {loading && conversations.length === 0 ? (
+          <View style={styles.loading}>
+            <Skeleton style={{ width: '100%', height: 64, borderRadius: 12 }} />
+            <Skeleton style={{ width: '100%', height: 64, borderRadius: 12 }} />
           </View>
         ) : error ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>⚠️</Text>
+          <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Unable to load messages</Text>
-            <Text style={styles.emptySubtitle}>{error}</Text>
-
-            <Pressable
-              style={styles.retryButton}
+            <Text style={styles.emptyBody}>{error}</Text>
+            <PrimaryButton
+              label="Try again"
               onPress={() => {
                 setLoading(true);
-                fetchConversations();
+                fetchConversations(true);
               }}
-            >
-              <Text style={styles.retryButtonText}>Try again</Text>
-            </Pressable>
+            />
           </View>
         ) : conversations.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>💬</Text>
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Start a conversation from a listing to see it here.
-            </Text>
-          </View>
+          <EmptyPanel title="No messages yet" body="Start a conversation from a listing." />
         ) : (
-          conversations.map((chat) => (
-            <Pressable
-              key={chat.id}
-              style={({ pressed }) => [
-                styles.chatRow,
-                pressed && styles.chatRowPressed,
-              ]}
-              onPress={() => openConversation(chat.id)}
-            >
-              <View style={styles.avatar}>
-                <Text style={styles.avatarLetter}>
-                  {(chat.other_user_name || '?')
-                    .charAt(0)
-                    .toUpperCase()}
-                </Text>
-              </View>
-
-              <View style={styles.chatInfo}>
-                <View style={styles.chatTopRow}>
-                  <Text style={styles.chatName} numberOfLines={1}>
-                    {chat.other_user_name || 'Marketplace user'}
-                  </Text>
-
-                  <Text style={styles.chatTime}>
-                    {formatTime(chat.last_message_at)}
-                  </Text>
+          <View style={styles.list}>
+            {conversations.map((chat, index) => (
+              <Pressable
+                key={chat.id}
+                style={({ pressed }) => [
+                  styles.row,
+                  index < conversations.length - 1 && styles.rowBorder,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => openConversation(chat)}
+              >
+                <Avatar name={chat.other_user_name || '?'} url={chat.other_avatar_url} size={48} />
+                <View style={styles.chatInfo}>
+                  <View style={styles.topRow}>
+                    <View style={styles.nameLine}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {chat.other_user_name || 'Marketplace user'}
+                      </Text>
+                      {chat.other_verified ? <VerifiedMark size={14} /> : null}
+                    </View>
+                    <Text style={styles.time}>{formatTime(chat.last_message_at)}</Text>
+                  </View>
+                  <View style={styles.previewRow}>
+                    <Text style={styles.last} numberOfLines={1}>
+                      {chat.last_message || 'No messages yet'}
+                    </Text>
+                    {chat.unread_count ? (
+                      <View style={styles.unread}>
+                        <Text style={styles.unreadText}>{chat.unread_count > 9 ? '9+' : chat.unread_count}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
-
-                <Text style={styles.chatListing} numberOfLines={1}>
-                  Re: {chat.listing_title || 'Marketplace listing'}
-                </Text>
-
-                <Text style={styles.chatLastMessage} numberOfLines={1}>
-                  {chat.last_message || 'No messages yet'}
-                </Text>
-              </View>
-            </Pressable>
-          ))
+              </Pressable>
+            ))}
+          </View>
         )}
       </ScrollView>
-    </ThemedView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
-    paddingBottom: 30,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
     flexGrow: 1,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
-    marginBottom: 18,
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
+    marginBottom: 16,
   },
-
-  loadingContainer: {
+  loading: {
     alignItems: 'center',
-    marginTop: 40,
+    gap: 12,
+    marginTop: 32,
   },
-
-  loadingText: {
-    textAlign: 'center',
-    marginTop: 12,
-    color: '#777777',
+  status: {
+    fontFamily: font.regular,
     fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
   },
-
-  emptyState: {
+  empty: {
+    marginTop: 24,
     alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 20,
-    backgroundColor: '#fafafa',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#e5e5e5',
+    gap: 8,
+    paddingHorizontal: 12,
   },
-
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-  },
-
   emptyTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#444444',
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
     textAlign: 'center',
   },
-
-  emptySubtitle: {
-    fontSize: 12,
-    color: '#777777',
-    marginTop: 6,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-
-  retryButton: {
-    backgroundColor: '#3f9642',
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginTop: 18,
-  },
-
-  retryButtonText: {
-    color: '#ffffff',
-    fontWeight: '600',
+  emptyBody: {
+    fontFamily: font.regular,
     fontSize: 13,
+    lineHeight: 18,
+    color: color.secondary,
+    textAlign: 'center',
+    marginBottom: 8,
   },
-
-  chatRow: {
+  list: {
+    backgroundColor: color.card,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    overflow: 'hidden',
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#eeeeee',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
-
-  chatRowPressed: {
-    opacity: 0.7,
+  rowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: color.hairline,
   },
-
+  pressed: {
+    backgroundColor: color.raised,
+  },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#e0eee0',
-    justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: color.raised,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
-
   avatarLetter: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#3f9642',
+    fontFamily: font.medium,
+    fontSize: 16,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
   },
-
   chatInfo: {
     flex: 1,
+    gap: 2,
   },
-
-  chatTopRow: {
+  nameLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
   },
-
-  chatName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#111111',
+  name: {
     flex: 1,
-    marginRight: 8,
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.ink,
+    fontWeight: '500',
   },
-
-  chatTime: {
+  time: {
+    fontFamily: font.mono,
     fontSize: 12,
-    color: '#888888',
+    lineHeight: 16,
+    color: color.muted,
+    fontVariant: ['tabular-nums'],
   },
-
-  chatListing: {
-    fontSize: 12,
-    color: '#666666',
-    marginBottom: 4,
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  last: {
+    flex: 1,
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 18,
+    color: color.secondary,
   },
-
-  chatLastMessage: {
-    fontSize: 13,
-    color: '#555555',
+  unread: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: color.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  unreadText: { fontFamily: font.medium, fontSize: 11, color: color.onAccent, fontWeight: '500' },
 });
-

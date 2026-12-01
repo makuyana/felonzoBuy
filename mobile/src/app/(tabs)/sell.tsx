@@ -1,43 +1,79 @@
+import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-
 import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform,
+  Alert,
   KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
-import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
+import { useAuth } from '@/auth/auth-context';
+import { SignInGate } from '@/components/sign-in-gate';
+import { Field, PrimaryButton, Screen } from '@/components/ui';
+import { API_URL, authHeaders } from '@/constants/api';
+import { uploadPhoto } from '@/lib/upload-photo';
+import { ITEM_CATEGORIES, SERVICE_CATEGORIES, type ListingKind, type PriceUnit } from '@/constants/catalog';
+import { color, font, radius } from '@/constants/brand';
 
-import { ThemedView } from '@/components/themed-view';
-
-const CATEGORIES = ['Cars', 'Tech', 'Home', 'Fashion', 'Sports'];
+type Photo = { uri: string };
 
 export default function SellScreen() {
   const router = useRouter();
+  const { user, token, ready } = useAuth();
 
+  const [kind, setKind] = useState<ListingKind>('item');
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
-  const [category, setCategory] = useState('Tech');
+  const [priceUnit, setPriceUnit] = useState<PriceUnit>('fixed');
+  const [category, setCategory] = useState<string>(ITEM_CATEGORIES[1]);
   const [location, setLocation] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
-
+  const [photos, setPhotos] = useState<Photo[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const API_URL = Platform.OS === 'web'
-    ? 'http://localhost:3000'
-    : 'http://192.168.43.173:3000';
+  const categories = kind === 'service' ? SERVICE_CATEGORIES : ITEM_CATEGORIES;
+
+  const chooseKind = (next: ListingKind) => {
+    setKind(next);
+    setCategory(next === 'service' ? SERVICE_CATEGORIES[0] : ITEM_CATEGORIES[1]);
+    if (next === 'item') setPriceUnit('fixed');
+  };
+
+  const pickPhotos = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Photos', 'Allow photo access to add pictures');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 6 - photos.length,
+      quality: 0.7,
+    });
+    if (!result.canceled) {
+      setPhotos((current) => [...current, ...result.assets.map((asset) => ({ uri: asset.uri }))].slice(0, 6));
+    }
+  };
+
+  const uploadPhotos = async () => {
+    const urls: string[] = [];
+    for (const photo of photos) {
+      urls.push(await uploadPhoto(photo.uri, token));
+    }
+    return urls;
+  };
 
   const handlePublish = async () => {
-    if (!title || !price) {
-      setMessage({ type: 'error', text: 'Please fill in title and price.' });
+    if (!title.trim() || !price) {
+      setMessage({ type: 'error', text: 'Add a title and a price' });
       return;
     }
 
@@ -45,317 +81,287 @@ export default function SellScreen() {
     setMessage(null);
 
     try {
-      // NOTE: confirm 'token' matches the key name used when login.tsx
-      // saves it with SecureStore.setItemAsync(...)
-      const token = await SecureStore.getItemAsync('token');
-
+      const image_urls = await uploadPhotos();
       const response = await fetch(`${API_URL}/listings`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: authHeaders(token),
         body: JSON.stringify({
-          title,
+          title: title.trim(),
           price: parseFloat(price),
           category,
-          location,
-          image_url: imageUrl || undefined,
-          description,
+          location: location.trim(),
+          description: description.trim(),
+          listing_kind: kind,
+          price_unit: kind === 'service' ? priceUnit : 'fixed',
+          image_urls,
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
+        throw new Error(typeof data.error === 'string' ? data.error : 'Could not publish this listing');
       }
 
-      setMessage({ type: 'success', text: 'Listing posted successfully! 🎉' });
-
-      // Reset form
+      setMessage({ type: 'success', text: 'Listing posted' });
       setTitle('');
       setPrice('');
-      setCategory('Tech');
       setLocation('');
-      setImageUrl('');
       setDescription('');
-
-      // Give the success message a moment to show, then go back to Home
+      setPhotos([]);
       setTimeout(() => {
         router.push('/');
-      }, 1200);
-
+      }, 800);
     } catch (error) {
-      console.error('Error creating listing:', error);
-      setMessage({ type: 'error', text: 'Failed to publish listing. Please try again.' });
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Could not publish this listing. Try again.',
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (!ready) return <Screen />;
+  if (!user) {
+    return (
+      <SignInGate
+        title="Sign in to list"
+        body="Your name is shown with the item or service you publish."
+      />
+    );
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+    <Screen>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
+          <Text style={styles.title}>{kind === 'service' ? 'Offer a service' : 'List an item'}</Text>
+          <Text style={styles.subtitle}>A title, a price and where it is</Text>
 
-          {/* HEADER */}
-          <Text style={styles.title}>List an Item</Text>
-          <Text style={styles.subtitle}>
-            Turn your unused items into cash instantly on FelonzoBuy.
-          </Text>
-
-          {/* MESSAGE BANNER */}
-          {message && (
-            <View
-              style={[
-                styles.banner,
-                message.type === 'success' ? styles.bannerSuccess : styles.bannerError,
-              ]}
-            >
-              <Text style={styles.bannerText}>{message.text}</Text>
+          {message ? (
+            <View style={styles.banner}>
+              <Text style={[styles.bannerText, message.type === 'success' ? styles.bannerSuccess : styles.bannerError]}>
+                {message.text}
+              </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* TITLE */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Item Title</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Mountain Bike or iPhone 13"
-              placeholderTextColor="#999"
-              value={title}
-              onChangeText={setTitle}
-            />
+          <Text style={styles.label}>Type</Text>
+          <View style={styles.chips}>
+            <Chip label="Item" active={kind === 'item'} onPress={() => chooseKind('item')} />
+            <Chip label="Service" active={kind === 'service'} onPress={() => chooseKind('service')} />
           </View>
 
-          {/* PRICE */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Price (R)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 2500"
-              placeholderTextColor="#999"
-              keyboardType="numeric"
-              value={price}
-              onChangeText={setPrice}
-            />
-          </View>
+          <Field
+            label={kind === 'service' ? 'Service' : 'Item title'}
+            placeholder={kind === 'service' ? 'Leak repair' : 'Mountain bike'}
+            value={title}
+            onChangeText={setTitle}
+          />
+          <Field
+            label={priceUnit === 'hour' ? 'Rate' : 'Price'}
+            prefix="R"
+            placeholder="2 500"
+            keyboardType="numeric"
+            value={price}
+            onChangeText={setPrice}
+          />
 
-          {/* CATEGORY */}
+          {kind === 'service' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>How the price reads</Text>
+              <View style={styles.chips}>
+                <Chip label="Fixed" active={priceUnit === 'fixed'} onPress={() => setPriceUnit('fixed')} />
+                <Chip label="From" active={priceUnit === 'from'} onPress={() => setPriceUnit('from')} />
+                <Chip label="Per hour" active={priceUnit === 'hour'} onPress={() => setPriceUnit('hour')} />
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.field}>
             <Text style={styles.label}>Category</Text>
-            <View style={styles.categoryRow}>
-              {CATEGORIES.map((cat) => (
-                <Pressable
-                  key={cat}
-                  onPress={() => setCategory(cat)}
-                  style={[
-                    styles.categoryChip,
-                    category === cat && styles.categoryChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.categoryChipText,
-                      category === cat && styles.categoryChipTextActive,
-                    ]}
-                  >
-                    {cat}
-                  </Text>
-                </Pressable>
+            <View style={styles.chips}>
+              {categories.map((cat) => (
+                <Chip key={cat} label={cat} active={category === cat} onPress={() => setCategory(cat)} />
               ))}
             </View>
           </View>
 
-          {/* LOCATION */}
+          <Field label="Location" placeholder="Johannesburg" value={location} onChangeText={setLocation} />
+
           <View style={styles.field}>
-            <Text style={styles.label}>Location</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Johannesburg, Sandton"
-              placeholderTextColor="#999"
-              value={location}
-              onChangeText={setLocation}
-            />
+            <Text style={styles.label}>Photos</Text>
+            <Text style={styles.hint}>Up to 6</Text>
+            <View style={styles.photos}>
+              {photos.map((photo) => (
+                <Pressable
+                  key={photo.uri}
+                  onPress={() => setPhotos((current) => current.filter((item) => item.uri !== photo.uri))}
+                  accessibilityLabel="Remove photo"
+                >
+                  <Image source={{ uri: photo.uri }} style={styles.thumb} contentFit="cover" />
+                </Pressable>
+              ))}
+              {photos.length < 6 ? (
+                <Pressable style={styles.addPhoto} onPress={pickPhotos}>
+                  <Text style={styles.addPhotoText}>Add</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
 
-          {/* IMAGE URL */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Image URL (Optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="https://images.unsplash.com/..."
-              placeholderTextColor="#999"
-              autoCapitalize="none"
-              value={imageUrl}
-              onChangeText={setImageUrl}
-            />
-          </View>
+          <Field
+            label="Description"
+            placeholder={kind === 'service' ? 'What you do and where you travel' : 'Condition and why you are selling'}
+            multiline
+            value={description}
+            onChangeText={setDescription}
+          />
 
-          {/* DESCRIPTION */}
-          <View style={styles.field}>
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Describe condition, reason for selling..."
-              placeholderTextColor="#999"
-              multiline
-              numberOfLines={3}
-              value={description}
-              onChangeText={setDescription}
-            />
-          </View>
-
-          {/* SUBMIT */}
-          <Pressable
-            style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
+          <PrimaryButton
+            label={submitting ? 'Publishing' : 'Publish listing'}
             onPress={handlePublish}
             disabled={submitting}
-          >
-            <Text style={styles.submitButtonText}>
-              {submitting ? 'Publishing...' : 'Publish Listing'}
-            </Text>
-          </Pressable>
-
+          />
         </ScrollView>
       </KeyboardAvoidingView>
-    </ThemedView>
+    </Screen>
+  );
+}
+
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={[styles.chip, active && styles.chipActive]}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 55,
+    paddingHorizontal: 24,
+    paddingTop: 16,
     paddingBottom: 40,
   },
-
   title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111111',
+    fontFamily: font.display,
+    fontSize: 28,
+    lineHeight: 32,
+    color: color.ink,
+    fontWeight: '500',
   },
-
   subtitle: {
-    fontSize: 12,
-    color: '#777777',
-    marginTop: 4,
-    marginBottom: 20,
+    fontFamily: font.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: color.secondary,
+    marginTop: 8,
+    marginBottom: 24,
   },
-
-  /* BANNER */
-
   banner: {
-    padding: 12,
-    borderRadius: 12,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    backgroundColor: color.raised,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     marginBottom: 16,
   },
-
-  bannerSuccess: {
-    backgroundColor: '#eef6ee',
-  },
-
-  bannerError: {
-    backgroundColor: '#fdecea',
-  },
-
   bannerText: {
+    fontFamily: font.medium,
     fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
+    lineHeight: 18,
+    fontWeight: '500',
   },
-
-  /* FIELDS */
-
+  bannerSuccess: {
+    color: color.positive,
+  },
+  bannerError: {
+    color: color.negative,
+  },
   field: {
     marginBottom: 16,
   },
-
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#444',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.ink,
+    fontWeight: '500',
+    marginBottom: 8,
   },
-
-  input: {
-    height: 46,
-    backgroundColor: '#f7f7f7',
+  hint: {
+    fontFamily: font.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: color.muted,
+    marginTop: -4,
+    marginBottom: 8,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  chip: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.control,
+    backgroundColor: color.raised,
     borderWidth: 1,
-    borderColor: '#e5e5e5',
-    borderRadius: 13,
-    paddingHorizontal: 14,
+    borderColor: color.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: color.accent,
+    borderColor: color.accent,
+  },
+  chipText: {
+    fontFamily: font.medium,
     fontSize: 14,
-    color: '#222',
+    lineHeight: 18,
+    color: color.secondary,
+    fontWeight: '500',
   },
-
-  textArea: {
-    height: 90,
-    paddingTop: 12,
-    textAlignVertical: 'top',
+  chipTextActive: {
+    color: color.onAccent,
   },
-
-  /* CATEGORY CHIPS */
-
-  categoryRow: {
+  photos: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-
-  categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 18,
-    backgroundColor: '#f7f7f7',
+  thumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+    backgroundColor: color.raised,
+  },
+  addPhoto: {
+    width: 72,
+    height: 72,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#e4e4e4',
-  },
-
-  categoryChipActive: {
-    backgroundColor: '#3f9642',
-    borderColor: '#3f9642',
-  },
-
-  categoryChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#444',
-  },
-
-  categoryChipTextActive: {
-    color: '#ffffff',
-  },
-
-  /* SUBMIT */
-
-  submitButton: {
-    height: 50,
-    backgroundColor: '#3f9642',
-    borderRadius: 13,
-    justifyContent: 'center',
+    borderColor: color.hairline,
+    backgroundColor: color.raised,
     alignItems: 'center',
-    marginTop: 8,
+    justifyContent: 'center',
   },
-
-  submitButtonDisabled: {
-    opacity: 0.6,
-  },
-
-  submitButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
+  addPhotoText: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    color: color.secondary,
+    fontWeight: '500',
   },
 });

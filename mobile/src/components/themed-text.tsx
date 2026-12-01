@@ -1,5 +1,6 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { StyleSheet, Text, type TextProps } from 'react-native';
 
+import { font } from '@/constants/brand';
 import { Fonts, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -32,42 +33,49 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
 
 const styles = StyleSheet.create({
   small: {
+    fontFamily: font.regular,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 500,
+    fontWeight: '400',
   },
   smallBold: {
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 700,
+    fontWeight: '500',
   },
   default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
+    fontFamily: font.regular,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '400',
   },
   title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
+    fontFamily: font.display,
+    fontSize: 28,
+    fontWeight: '500',
+    lineHeight: 32,
   },
   subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
+    fontFamily: font.display,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '500',
   },
   link: {
-    lineHeight: 30,
+    fontFamily: font.regular,
+    lineHeight: 20,
     fontSize: 14,
   },
   linkPrimary: {
-    lineHeight: 30,
+    fontFamily: font.medium,
+    lineHeight: 20,
     fontSize: 14,
-    color: '#3c87f7',
+    color: '#9a3412',
   },
   code: {
     fontFamily: Fonts.mono,
-    fontWeight: Platform.select({ android: 700 }) ?? 500,
+    fontWeight: '500',
     fontSize: 12,
   },
 });
