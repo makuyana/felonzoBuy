@@ -14,8 +14,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
 import { VerifiedMark } from '@/components/verified';
 import { EmptyPanel, SignInGate } from '@/components/sign-in-gate';
-import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
-import { Image } from 'expo-image';
+import { API_URL, authHeaders } from '@/constants/api';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
@@ -33,6 +32,7 @@ type Conversation = {
   listing_image?: string | null;
   last_message: string | null;
   last_message_at: string | null;
+  unread_count?: number;
 };
 
 export default function InboxScreen() {
@@ -94,10 +94,12 @@ export default function InboxScreen() {
 
     if (Number.isNaN(date.getTime())) return '';
 
-    return date.toLocaleDateString('en-ZA', {
-      day: 'numeric',
-      month: 'short',
-    });
+    const now = new Date();
+    const sameDay = date.toDateString() === now.toDateString();
+    if (sameDay) {
+      return date.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
+    }
+    return date.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   };
 
   const openConversation = (chat: Conversation) => {
@@ -158,12 +160,7 @@ export default function InboxScreen() {
                 ]}
                 onPress={() => openConversation(chat)}
               >
-                <Avatar name={chat.other_user_name || '?'} url={chat.other_avatar_url} size={40} />
-                {chat.listing_image ? (
-                  <Image source={{ uri: mediaUrl(chat.listing_image) }} style={styles.thumb} contentFit="cover" />
-                ) : (
-                  <View style={styles.thumb} />
-                )}
+                <Avatar name={chat.other_user_name || '?'} url={chat.other_avatar_url} size={48} />
                 <View style={styles.chatInfo}>
                   <View style={styles.topRow}>
                     <View style={styles.nameLine}>
@@ -174,12 +171,16 @@ export default function InboxScreen() {
                     </View>
                     <Text style={styles.time}>{formatTime(chat.last_message_at)}</Text>
                   </View>
-                  <Text style={styles.listing} numberOfLines={1}>
-                    Re: {chat.listing_title || 'Marketplace listing'}
-                  </Text>
-                  <Text style={styles.last} numberOfLines={1}>
-                    {chat.last_message || 'No messages yet'}
-                  </Text>
+                  <View style={styles.previewRow}>
+                    <Text style={styles.last} numberOfLines={1}>
+                      {chat.last_message || 'No messages yet'}
+                    </Text>
+                    {chat.unread_count ? (
+                      <View style={styles.unread}>
+                        <Text style={styles.unreadText}>{chat.unread_count > 9 ? '9+' : chat.unread_count}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               </Pressable>
             ))}
@@ -259,12 +260,6 @@ const styles = StyleSheet.create({
   pressed: {
     backgroundColor: color.raised,
   },
-  thumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: color.raised,
-  },
   avatar: {
     width: 40,
     height: 40,
@@ -305,16 +300,22 @@ const styles = StyleSheet.create({
     color: color.muted,
     fontVariant: ['tabular-nums'],
   },
-  listing: {
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  last: {
+    flex: 1,
     fontFamily: font.regular,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     color: color.secondary,
   },
-  last: {
-    fontFamily: font.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: color.muted,
+  unread: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: color.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  unreadText: { fontFamily: font.medium, fontSize: 11, color: color.onAccent, fontWeight: '500' },
 });

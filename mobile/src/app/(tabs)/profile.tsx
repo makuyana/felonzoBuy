@@ -83,17 +83,16 @@ export default function ProfileScreen() {
         <Text style={styles.kicker}>You</Text>
         {user ? (
           <View style={styles.header}>
-            <View style={styles.rule} />
             <Pressable onPress={pickAvatar} accessibilityLabel="Profile photo">
               <Avatar name={`${user.first_name} ${user.last_name}`} url={user.avatar_url} size={84} />
             </Pressable>
             <View style={styles.identity}>
               <View style={styles.nameRow}>
-                <Text style={styles.name}>{user.first_name} {user.last_name}</Text>
+                <Text style={styles.name} numberOfLines={2}>{user.first_name} {user.last_name}</Text>
                 {isVerified(user) ? <VerifiedMark size={18} /> : null}
               </View>
-              <Text style={styles.handle}>@{user.handle || user.email.split('@')[0]}</Text>
-              <Text style={styles.email}>{user.email}</Text>
+              <Text style={styles.handle} numberOfLines={1}>@{user.handle || user.email.split('@')[0]}</Text>
+              <Text style={styles.email} numberOfLines={1}>{user.email}</Text>
               <Pressable onPress={() => router.push(`/users/${user.id}`)}>
                 <Text style={styles.link}>View profile</Text>
               </Pressable>
@@ -152,13 +151,12 @@ function Row({ icon, title, onPress, last }: { icon: keyof typeof Ionicons.glyph
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 40, gap: 20 },
   kicker: { fontFamily: font.medium, fontSize: 13, color: color.accent, fontWeight: '500' },
-  header: { flexDirection: 'row', gap: 16, alignItems: 'center' },
-  rule: { position: 'absolute', left: 0, right: 0, top: 40, height: 2, backgroundColor: color.accent },
-  identity: { flex: 1, gap: 2 },
+  header: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  identity: { flex: 1, gap: 4, paddingTop: 8 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink, fontWeight: '500' },
-  handle: { fontFamily: font.medium, fontSize: 14, color: color.secondary, fontWeight: '500' },
-  email: { fontFamily: font.regular, fontSize: 13, color: color.muted },
+  name: { flexShrink: 1, fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink, fontWeight: '500' },
+  handle: { fontFamily: font.medium, fontSize: 14, lineHeight: 18, color: color.secondary, fontWeight: '500' },
+  email: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.muted },
   link: { fontFamily: font.medium, fontSize: 14, color: color.accent, fontWeight: '500', marginTop: 4 },
   signedOut: { gap: 12 },
   tiles: { gap: 8, paddingRight: 8 },

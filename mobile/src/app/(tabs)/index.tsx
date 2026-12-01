@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -13,8 +12,9 @@ import {
 import { useAuth } from '@/auth/auth-context';
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
-import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
-import { BrandLockup, Screen, SearchField } from '@/components/ui';
+import { ListingPhoto } from '@/components/listing-photo';
+import { API_URL, authHeaders } from '@/constants/api';
+import { BrandLockup, Screen } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
 
 type Listing = {
@@ -40,7 +40,6 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [kind, setKind] = useState<'all' | 'item' | 'service'>('all');
   const [category, setCategory] = useState('All');
-  const [query, setQuery] = useState('');
 
   const fetchListings = async () => {
     try {
@@ -81,9 +80,7 @@ export default function HomeScreen() {
     const itemKind = item.listing_kind || 'item';
     if (kind !== 'all' && itemKind !== kind) return false;
     if (category !== 'All' && item.category !== category) return false;
-    const needle = query.trim().toLowerCase();
-    if (!needle) return true;
-    return item.title.toLowerCase().includes(needle) || item.location.toLowerCase().includes(needle);
+    return true;
   });
   const recommended = [...visible].sort((a, b) => (b.score || 0) - (a.score || 0));
   const recent = [...visible].sort(
@@ -95,15 +92,20 @@ export default function HomeScreen() {
     <Screen>
       <View style={styles.header}>
         <BrandLockup />
-        <View style={styles.searchSlot}>
-          <SearchField value={query} onChangeText={setQuery} onClear={() => setQuery('')} />
-        </View>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          accessibilityLabel="Search"
+          onPress={() => router.push('/search')}
+          style={styles.bell}
+        >
+          <Ionicons name="search-outline" size={22} color={color.ink} />
+        </Pressable>
         <Pressable
           accessibilityLabel="Notifications"
           onPress={() => router.push(token ? '/notifications' : '/login')}
           style={styles.bell}
         >
-          <Ionicons name="notifications-outline" size={18} color={color.ink} />
+          <Ionicons name="notifications-outline" size={22} color={color.ink} />
           {unread > 0 ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
@@ -128,15 +130,16 @@ export default function HomeScreen() {
 
         {featured.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featureRow}>
-            {featured.map((item) => {
-              const uri = mediaUrl(item.cover || item.images?.[0]?.url);
-              return (
-                <Pressable key={`feature-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={styles.feature}>
-                  {uri ? <Image source={{ uri }} style={styles.featurePhoto} contentFit="cover" /> : <View style={styles.featurePhoto} />}
-                  <Text style={styles.featureTitle} numberOfLines={1}>{item.title}</Text>
-                </Pressable>
-              );
-            })}
+            {featured.map((item) => (
+              <Pressable key={`feature-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={styles.feature}>
+                <ListingPhoto
+                  url={item.cover || item.images?.[0]?.url}
+                  category={item.category}
+                  style={styles.featurePhoto}
+                />
+                <Text style={styles.featureTitle} numberOfLines={1}>{item.title}</Text>
+              </Pressable>
+            ))}
           </ScrollView>
         ) : null}
 
@@ -195,8 +198,8 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 12,
   },
-  searchSlot: { flex: 1 },
-  bell: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerSpacer: { flex: 1 },
+  bell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     top: 2,
@@ -225,7 +228,7 @@ const styles = StyleSheet.create({
   stitch: { width: 28, height: 2, backgroundColor: color.accent, marginTop: 8 },
   featureRow: { gap: 12, paddingTop: 16 },
   feature: { width: 148, gap: 8 },
-  featurePhoto: { width: 148, height: 96, borderRadius: radius.card, backgroundColor: color.raised },
+  featurePhoto: { width: 148, height: 96, borderRadius: radius.card },
   featureTitle: { fontFamily: font.medium, fontSize: 13, color: color.ink, fontWeight: '500' },
   pressed: {
     opacity: 0.72,

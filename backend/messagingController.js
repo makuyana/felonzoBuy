@@ -66,7 +66,8 @@ async function findOrCreatePair(a, b, listingId) {
   }
   try {
     const inserted = await pool.query(
-      `INSERT INTO conversations (listing_id, buyer_id, seller_id) VALUES ($1, $2, $3) RETURNING *`,
+      `INSERT INTO conversations (listing_id, buyer_id, seller_id, buyer_read_at)
+       VALUES ($1, $2, $3, NOW()) RETURNING *`,
       [listingId || null, a, b]
     );
     return inserted.rows[0];
@@ -220,7 +221,16 @@ async function getConversations(req, res) {
           (
             SELECT created_at FROM messages WHERE conversation_id = c.id
             ORDER BY created_at DESC LIMIT 1
-          ) AS last_message_at
+          ) AS last_message_at,
+          (
+            SELECT COUNT(*)::int FROM messages m
+            WHERE m.conversation_id = c.id
+              AND m.sender_id <> $1::int
+              AND m.created_at > COALESCE(
+                CASE WHEN c.buyer_id = $1::int THEN c.buyer_read_at ELSE c.seller_read_at END,
+                TIMESTAMP '1970-01-01'
+              )
+          ) AS unread_count
        FROM conversations c
        LEFT JOIN listings l ON l.id = c.listing_id
        JOIN users buyer ON buyer.id = c.buyer_id
@@ -245,6 +255,14 @@ async function getConversationMessages(req, res) {
     if (!sameId(conversation.buyer_id, req.user.id) && !sameId(conversation.seller_id, req.user.id)) {
       return res.status(403).json({ error: 'You are not part of this conversation' });
     }
+
+    await pool.query(
+      `UPDATE conversations
+       SET buyer_read_at = CASE WHEN buyer_id = $2::int THEN NOW() ELSE buyer_read_at END,
+           seller_read_at = CASE WHEN seller_id = $2::int THEN NOW() ELSE seller_read_at END
+       WHERE id = $1`,
+      [id, req.user.id]
+    );
 
     const messagesResult = await pool.query(
       `SELECT m.*,

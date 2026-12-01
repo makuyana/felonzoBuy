@@ -146,6 +146,18 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'conversations' AND column_name = 'buyer_read_at'
+  ) THEN
+    ALTER TABLE conversations ADD COLUMN buyer_read_at TIMESTAMP;
+    ALTER TABLE conversations ADD COLUMN seller_read_at TIMESTAMP;
+    UPDATE conversations SET buyer_read_at = NOW(), seller_read_at = NOW();
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS addresses (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
