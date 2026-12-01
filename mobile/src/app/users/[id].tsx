@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
@@ -97,7 +97,8 @@ export default function UserProfileScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.body}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {profile && editing && user && token ? (
@@ -108,7 +109,9 @@ export default function UserProfileScreen() {
             place={profile.user.location}
             onSaved={async () => {
               await refresh();
-              await load();
+              Alert.alert('Saved', 'Your profile is updated', [
+                { text: 'OK', onPress: () => router.replace('/profile') },
+              ]);
             }}
             onPreview={() => setEditing(false)}
           />
@@ -216,6 +219,7 @@ export default function UserProfileScreen() {
           </>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
