@@ -84,7 +84,6 @@ export default function ConversationScreen() {
   const [reporting, setReporting] = useState(false);
   const scroller = useRef<ScrollView>(null);
   const sentListing = useRef(false);
-  const waitRef = useRef(4000);
   const seenCount = useRef(-1);
 
   const load = useCallback(async () => {
@@ -99,6 +98,9 @@ export default function ConversationScreen() {
         return;
       }
       setError('');
+      if (data.conversation_id && String(data.conversation_id) !== String(conversationId)) {
+        setConversationId(String(data.conversation_id));
+      }
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setOther(data.other_user || null);
       setListing(data.listing || null);
@@ -107,29 +109,29 @@ export default function ConversationScreen() {
     }
   }, [conversationId, token]);
 
+  useEffect(() => {
+    if (!params.id || params.id === 'new') return;
+    setConversationId(String(params.id));
+  }, [params.id]);
+
   useFocusEffect(useCallback(() => {
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setInterval>;
     let alive = true;
-    const tick = async () => {
-      await load();
-      if (!alive) return;
-      timer = setTimeout(tick, waitRef.current);
-    };
-    tick();
+    load();
+    timer = setInterval(() => {
+      if (alive) load();
+    }, 3000);
     return () => {
       alive = false;
-      clearTimeout(timer);
+      clearInterval(timer);
     };
   }, [load]));
 
   useEffect(() => {
-    if (seenCount.current >= 0 && messages.length === seenCount.current) {
-      waitRef.current = Math.min(20000, waitRef.current + 4000);
-    } else if (seenCount.current >= 0) {
-      waitRef.current = 4000;
+    if (seenCount.current >= 0 && messages.length !== seenCount.current) {
+      scroller.current?.scrollToEnd({ animated: true });
     }
     seenCount.current = messages.length;
-    scroller.current?.scrollToEnd({ animated: true });
   }, [messages.length]);
 
   const send = async () => {
@@ -155,12 +157,13 @@ export default function ConversationScreen() {
       }
       sentListing.current = sentListing.current || includeListing;
       setDraftText('');
-      if (!conversationId && data.conversation_id) {
-        setConversationId(String(data.conversation_id));
-        router.replace(`/conversations/${data.conversation_id}`);
-      } else {
-        setMessages((current) => [...current, data]);
+      const nextId = data.conversation_id ? String(data.conversation_id) : conversationId;
+      if (nextId && nextId !== conversationId) {
+        setConversationId(nextId);
+        router.replace(`/conversations/${nextId}`);
       }
+      setMessages((current) => [...current, data]);
+      load();
     } catch {
       setError(`The server can't be reached at ${API_URL}`);
     } finally {

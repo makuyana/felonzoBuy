@@ -43,7 +43,12 @@ async function findPair(a, b) {
   const result = await pool.query(
     `SELECT * FROM conversations
      WHERE LEAST(buyer_id, seller_id) = LEAST($1::int, $2::int)
-       AND GREATEST(buyer_id, seller_id) = GREATEST($1::int, $2::int)`,
+       AND GREATEST(buyer_id, seller_id) = GREATEST($1::int, $2::int)
+     ORDER BY (
+       SELECT created_at FROM messages WHERE conversation_id = conversations.id
+       ORDER BY created_at DESC LIMIT 1
+     ) DESC NULLS LAST, id ASC
+     LIMIT 1`,
     [a, b]
   );
   return result.rows[0] || null;
@@ -142,6 +147,9 @@ async function sendMessage(req, res) {
       if (!sameId(conversation.buyer_id, req.user.id) && !sameId(conversation.seller_id, req.user.id)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
       }
+      const canonical = await findPair(conversation.buyer_id, conversation.seller_id);
+      if (canonical) conversation = canonical;
+      conversationId = conversation.id;
     } else {
       const otherId = req.body.other_user_id;
       if (!otherId) return res.status(400).json({ error: 'conversation_id or other_user_id is required' });
@@ -281,7 +289,15 @@ async function getConversations(req, res) {
       };
     });
     rows.sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
-    res.json(rows);
+    const byPair = new Map();
+    for (const row of rows) {
+      const low = Math.min(Number(row.buyer_id), Number(row.seller_id));
+      const high = Math.max(Number(row.buyer_id), Number(row.seller_id));
+      const key = `${low}:${high}`;
+      const previous = byPair.get(key);
+      if (!previous) byPair.set(key, row);
+    }
+    res.json([...byPair.values()]);
   } catch (error) {
     console.error('getConversations failed:', error.code || 'error');
     res.status(500).json({ error: 'Internal server error' });
@@ -293,17 +309,19 @@ async function getConversationMessages(req, res) {
     const { id } = req.params;
     const found = await pool.query(`SELECT * FROM conversations WHERE id = $1`, [id]);
     if (found.rows.length === 0) return res.status(404).json({ message: 'conversation not found' });
-    const conversation = found.rows[0];
+    let conversation = found.rows[0];
     if (!sameId(conversation.buyer_id, req.user.id) && !sameId(conversation.seller_id, req.user.id)) {
       return res.status(403).json({ error: 'You are not part of this conversation' });
     }
+    const canonical = await findPair(conversation.buyer_id, conversation.seller_id);
+    if (canonical) conversation = canonical;
 
     await pool.query(
       `UPDATE conversations
        SET buyer_read_at = CASE WHEN buyer_id = $2::int THEN NOW() ELSE buyer_read_at END,
            seller_read_at = CASE WHEN seller_id = $2::int THEN NOW() ELSE seller_read_at END
        WHERE id = $1`,
-      [id, req.user.id]
+      [conversation.id, req.user.id]
     );
 
     const messagesResult = await pool.query(
@@ -326,7 +344,7 @@ async function getConversationMessages(req, res) {
        LEFT JOIN listings li ON li.id = m.listing_id
        WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC`,
-      [id]
+      [conversation.id]
     );
 
     const otherId = sameId(conversation.buyer_id, req.user.id) ? conversation.seller_id : conversation.buyer_id;
@@ -358,6 +376,7 @@ async function getConversationMessages(req, res) {
     }));
 
     res.json({
+      conversation_id: conversation.id,
       messages,
       other_user: await publicUser(otherId),
       listing: await listingCard(req, conversation.listing_id),
