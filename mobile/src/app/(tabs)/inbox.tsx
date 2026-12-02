@@ -40,14 +40,16 @@ export default function InboxScreen() {
   const router = useRouter();
   const { user, token, ready } = useAuth();
 
-  const cachedInbox = readCache<Conversation[]>('inbox');
+  const cacheKey = `inbox:${user?.id || 'guest'}`;
+  const cachedInbox = readCache<Conversation[]>(cacheKey);
   const [conversations, setConversations] = useState<Conversation[]>(cachedInbox || []);
   const [loading, setLoading] = useState(!cachedInbox);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const fetchConversations = useCallback(async (force = false) => {
-    if (!force && isFresh('inbox', 15000)) {
+    const key = `inbox:${user?.id || 'guest'}`;
+    if (!force && isFresh(key, 2500)) {
       setLoading(false);
       setRefreshing(false);
       return;
@@ -71,7 +73,7 @@ export default function InboxScreen() {
 
       const data: Conversation[] = await response.json();
       const rows = Array.isArray(data) ? data : [];
-      writeCache('inbox', rows);
+      writeCache(key, rows);
       setConversations(rows);
     } catch (err) {
       console.error('Error fetching conversations:', err);
@@ -82,11 +84,15 @@ export default function InboxScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [token]);
+  }, [token, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchConversations(false);
+      fetchConversations(true);
+      const timer = setInterval(() => {
+        fetchConversations(true);
+      }, 3000);
+      return () => clearInterval(timer);
     }, [fetchConversations]),
   );
 

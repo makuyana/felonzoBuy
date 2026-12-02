@@ -133,10 +133,19 @@ async function updateMe(req, res) {
   }
   const bioProvided = Object.prototype.hasOwnProperty.call(req.body, 'bio');
   const locationProvided = Object.prototype.hasOwnProperty.call(req.body, 'location');
-  const bio = String(req.body.bio || '').trim().slice(0, 280);
-  const place = String(req.body.location || '').trim().slice(0, 80);
-  if (bioProvided && String(req.body.bio || '').trim().length > 280) {
-    return res.status(400).json({ error: 'Bio can be 280 characters' });
+  const bio = String(req.body.bio || '').trim();
+  const place = String(req.body.location || '').trim();
+  if (bioProvided && bio.length > 280) {
+    return res.status(400).json({ error: 'Bio can be 280 characters', field: 'bio' });
+  }
+  if (place.length > 80) {
+    return res.status(400).json({ error: 'Location can be 80 characters', field: 'location' });
+  }
+  if (phone.length > 40) {
+    return res.status(400).json({ error: 'Phone can be 40 characters', field: 'phone' });
+  }
+  if (phone && phone.replace(/\D/g, '').length < 8) {
+    return res.status(400).json({ error: 'Enter a phone number with at least 8 digits', field: 'phone' });
   }
 
   try {
@@ -153,10 +162,10 @@ async function updateMe(req, res) {
            payout_holder = CASE WHEN $13 THEN $14 ELSE payout_holder END,
            payout_bank = CASE WHEN $13 THEN $15 ELSE payout_bank END,
            payout_account = CASE WHEN $13 THEN $16 ELSE payout_account END,
-           bio = CASE WHEN $18 THEN $19 ELSE bio END,
-           location = CASE WHEN $20 THEN $21 ELSE location END,
+           bio = CASE WHEN $17 THEN $18 ELSE bio END,
+           location = CASE WHEN $19 THEN $20 ELSE location END,
            updated_at = NOW()
-       WHERE id = $22
+       WHERE id = $21
        RETURNING ${USER_FIELDS}`,
       [
         first_name,
@@ -176,9 +185,9 @@ async function updateMe(req, res) {
         String(req.body.payout_bank || '').trim() || null,
         String(req.body.payout_account || '').trim() || null,
         bioProvided,
-        bio || null,
+        bio.slice(0, 280) || null,
         locationProvided,
-        place || null,
+        place.slice(0, 80) || null,
         req.user.id,
       ]
     );
@@ -187,9 +196,13 @@ async function updateMe(req, res) {
     }
     res.json(result.rows[0]);
   } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'That handle is taken' });
+    if (err.code === '23505') return res.status(409).json({ error: 'That handle is taken', field: 'handle' });
+    if (err.code === '22001') return res.status(400).json({ error: 'One of the fields is too long', field: 'phone' });
+    if (err.code === '42703') {
+      return res.status(500).json({ error: 'Profile columns are missing. In backend, run npm run migrate, then try again.' });
+    }
     console.error('updateMe failed:', err.code || 'error');
-    res.status(500).json({ error: 'Something went wrong' });
+    res.status(500).json({ error: 'Could not save your profile' });
   }
 }
 
