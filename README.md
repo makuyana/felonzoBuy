@@ -59,3 +59,71 @@ cd mobile
 npm install
 npx expo start -c
 ```
+
+## Launching the demo
+
+The phone build talks to `EXPO_PUBLIC_API_URL`. For a local Expo Go session that is your computer's LAN address. For the installable APK, set it to the Render URL before you build.
+
+### 1. Backend on Render
+
+Create a Render web service from this repo, or use `render.yaml`. Root directory is `backend`. Build is `npm install`. Start is `npm start`. Health check is `/health`.
+
+Set these in the Render dashboard. Do not commit the values.
+
+- `NODE_ENV` = `production`
+- `DATABASE_URL` = your Supabase connection string (Session pooler is fine)
+- `JWT_SECRET` = a long random string. The server refuses to start in production without it.
+- `CORS_ORIGIN` = optional. Leave empty to allow the app.
+- `SUPABASE_URL` = your project URL
+- `SUPABASE_SERVICE_ROLE_KEY` = the service role key. This is a secret.
+- `SUPABASE_STORAGE_BUCKET` = a bucket name, for example `felonzobuy`
+
+Render's disk is wiped on each deploy. With those three Supabase variables set, listing photos go to public Storage and identity files go to a `private/` prefix in the same bucket. The private files are still only returned to the signed-in owner. Without the variables, files stay on local disk, which is fine on your PC and not fine on Render.
+
+Create the Storage bucket in Supabase and mark it public if you want listing photos to load from the public object URL. Keep the `private/` prefix out of any public listing policy if the bucket is public; the app never publishes those paths.
+
+From your PC, against the same database:
+
+```bash
+cd backend
+npm install
+npm run migrate
+npm run seed
+```
+
+`npm run seed` adds two demo accounts if they are not already there. Password for both is `DemoPass1`.
+
+- `thabo.demo@felonzo.test`
+- `lerato.demo@felonzo.test`
+
+Listings are titled `Demo · ...`.
+
+### 2. Android APK
+
+In `mobile/eas.json`, replace `https://YOUR-SERVICE.onrender.com` with your Render URL, and fill `EXPO_PUBLIC_FEEDBACK_EMAIL` and `EXPO_PUBLIC_FEEDBACK_WHATSAPP` (digits only, country code, no plus) if you want Settings → Send feedback to open.
+
+```bash
+cd mobile
+npm install
+npx eas-cli login
+npx eas-cli build -p android --profile preview
+```
+
+EAS prints a link to the APK. Share that. The app name is FelonzoBuy, version 0.1.0, package `com.felonzo.buy`.
+
+### 3. Expo Go fallback
+
+Skip the APK. Put the Render URL, or your LAN IP, in `mobile/.env`:
+
+```bash
+EXPO_PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com
+EXPO_PUBLIC_FEEDBACK_EMAIL=you@example.com
+EXPO_PUBLIC_FEEDBACK_WHATSAPP=27820000000
+```
+
+```bash
+cd mobile
+npx expo start -c
+```
+
+The first launch shows three short screens. Settings is labelled Demo and has Send feedback. Checkout says Demo and does not take a card.

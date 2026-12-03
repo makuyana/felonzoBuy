@@ -57,7 +57,7 @@ async function startPhone(req, res) {
       mode: 'test',
       phone,
       test_code: code,
-      note: 'Test mode. A real SMS provider plugs in here later. The code expires in 10 minutes.',
+      note: 'Demo code. A real SMS provider plugs in here later. The code expires in 10 minutes.',
     });
   } catch (err) {
     console.error('startPhone failed:', err.code || 'error');

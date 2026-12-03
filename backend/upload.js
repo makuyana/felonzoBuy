@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { storePublic } = require('./storage');
 
 const uploadDir = path.join(__dirname, 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -53,7 +54,14 @@ function savePhoto(req, res) {
     } catch (error) {
       console.error('resize failed:', error.code || 'error');
     }
-    res.status(201).json({ url: `/uploads/${req.file.filename}` });
+    let url = `/uploads/${req.file.filename}`;
+    try {
+      const remote = await storePublic(req.file.path, req.file.filename, req.file.mimetype);
+      if (remote) url = remote;
+    } catch (error) {
+      console.error('public storage failed:', error.code || 'error');
+    }
+    res.status(201).json({ url });
   });
 }
 

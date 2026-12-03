@@ -9,7 +9,7 @@ const providers = {
   payfast: { id: 'payfast', name: 'PayFast', ready: false },
   ozow: { id: 'ozow', name: 'Ozow', ready: false },
   yoco: { id: 'yoco', name: 'Yoco', ready: false },
-  test: { id: 'test', name: 'Test mode', ready: true },
+  test: { id: 'test', name: 'Demo', ready: true },
 };
 
 const CARD_KEYS = ['card', 'card_number', 'pan', 'cvv', 'cvc', 'expiry'];
