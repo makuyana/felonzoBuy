@@ -62,25 +62,50 @@ npx expo start -c
 
 ## Launching the demo
 
-The phone build talks to `EXPO_PUBLIC_API_URL`. For a local Expo Go session that is your computer's LAN address. For the installable APK, set it to the Render URL before you build.
+You need three accounts you create yourself: Supabase (database and file storage), Render (the API), and an Expo account (the Android APK). Do not commit the values. `backend/.env` and `mobile/.env` stay on your machine.
 
-### 1. Backend on Render
+### 1. Supabase
 
-Create a Render web service from this repo, or use `render.yaml`. Root directory is `backend`. Build is `npm install`. Start is `npm start`. Health check is `/health`.
+Create a project.
 
-Set these in the Render dashboard. Do not commit the values.
+In Storage, create two buckets:
 
-- `NODE_ENV` = `production`
-- `DATABASE_URL` = your Supabase connection string (Session pooler is fine)
-- `JWT_SECRET` = a long random string. The server refuses to start in production without it.
-- `CORS_ORIGIN` = optional. Leave empty to allow the app.
-- `SUPABASE_URL` = your project URL
-- `SUPABASE_SERVICE_ROLE_KEY` = the service role key. This is a secret.
-- `SUPABASE_STORAGE_BUCKET` = a bucket name, for example `felonzobuy`
+- A public bucket for listing photos. Example name: `felonzobuy`.
+- A private bucket for identity documents. Example name: `felonzobuy-private`. Leave this one private. Do not use the public bucket for it.
 
-Render's disk is wiped on each deploy. With `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` set, listing photos go to that bucket, which must be public. Identity files go to `SUPABASE_PRIVATE_BUCKET`, which must be a separate private bucket. They are never written into the public bucket, and the API only returns them to the signed-in owner. Without the variables, files stay on local disk, which is fine on your PC and not fine on Render.
+Copy these for the next step. The names are the env vars. The values stay in the dashboards.
 
-From your PC, against the same database:
+- `DATABASE_URL` — Project Settings → Database → Connection string → URI, Session pooler. Use that on Render. The direct host is often IPv6-only and Render cannot reach it.
+- `SUPABASE_URL` — Project Settings → Data API → Project URL.
+- `SUPABASE_SERVICE_ROLE_KEY` — Project Settings → API keys → `service_role`. This bypasses row security. It is a secret.
+- `SUPABASE_STORAGE_BUCKET` — the public bucket name.
+- `SUPABASE_PRIVATE_BUCKET` — the private bucket name. It must be a different bucket.
+
+### 2. Render
+
+In the Render dashboard, New → Blueprint, and pick this repo. Render reads `render.yaml`.
+
+That file creates a web service named `felonzobuy`. Root directory `backend`. Build command `npm install`. Start command `npm start`. Health check `/health`.
+
+If you create the service by hand instead, use those same settings.
+
+`render.yaml` sets `NODE_ENV` to `production` and lists the other variables with empty values. Fill them in the Render dashboard when it asks:
+
+- `DATABASE_URL`
+- `JWT_SECRET` — generate one locally with `openssl rand -base64 32`. Production exits on startup if this is missing, shorter than 24 characters, or still the example string from `.env.example`.
+- `CORS_ORIGIN` — leave blank. The native app does not need it.
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_STORAGE_BUCKET`
+- `SUPABASE_PRIVATE_BUCKET`
+
+Deploy. Open `https://<your-service>.onrender.com/health`. A ready service returns `{"status":"ok","database":"connected"}`. A free instance sleeps when idle. The first request after sleep takes a minute.
+
+Render's disk is wiped on every deploy. Listing photos go to the public bucket. Identity files go only to the private bucket and are returned only to the signed-in owner. If those variables are unset, files stay on local disk, which disappears on Render.
+
+### 3. Migrate and seed
+
+On your computer, point `backend/.env` at the same Supabase database. `cp .env.example .env`, then set `DATABASE_URL` and `JWT_SECRET`. `NODE_ENV` can stay `development` for this.
 
 ```bash
 cd backend
@@ -89,16 +114,18 @@ npm run migrate
 npm run seed
 ```
 
-`npm run seed` adds two demo accounts if they are not already there. Password for both is `DemoPass1`.
+`npm run migrate` is safe to run again. `npm run seed` inserts the demo rows once. A second run prints `demo data already present` and does not add duplicates.
+
+Password for both accounts is `DemoPass1`.
 
 - `thabo.demo@felonzo.test`
 - `lerato.demo@felonzo.test`
 
 Listings are titled `Demo · ...`.
 
-### 2. Android APK
+### 4. Android APK
 
-In `mobile/eas.json`, replace `https://YOUR-SERVICE.onrender.com` with your Render URL, and fill `EXPO_PUBLIC_FEEDBACK_EMAIL` and `EXPO_PUBLIC_FEEDBACK_WHATSAPP` (digits only, country code, no plus) if you want Settings → Send feedback to open.
+`mobile/eas.json` profile `preview` builds an installable APK. `EXPO_PUBLIC_API_URL` is `https://felonzobuy.onrender.com`. If Render gave the service a different host, change that one value to the exact `https://` URL before you build.
 
 ```bash
 cd mobile
@@ -107,16 +134,16 @@ npx eas-cli login
 npx eas-cli build -p android --profile preview
 ```
 
-EAS prints a link to the APK. Share that. The app name is FelonzoBuy, version 0.1.0, package `com.felonzo.buy`.
+The first build asks you to create an Expo project for this app. Accept it. The package is already `com.felonzo.buy`, the name is FelonzoBuy, and the version is 0.1.0.
 
-### 3. Expo Go fallback
+When the build finishes, EAS prints a link to the APK. Send that link to testers. They install it directly. Android will ask them to allow installs from the browser.
 
-Skip the APK. Put the Render URL, or your LAN IP, in `mobile/.env`:
+### 5. Expo Go fallback
+
+Skip the APK. Create `mobile/.env` (do not commit it) with the Render URL:
 
 ```bash
-EXPO_PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com
-EXPO_PUBLIC_FEEDBACK_EMAIL=you@example.com
-EXPO_PUBLIC_FEEDBACK_WHATSAPP=27820000000
+EXPO_PUBLIC_API_URL=https://felonzobuy.onrender.com
 ```
 
 ```bash
@@ -124,4 +151,4 @@ cd mobile
 npx expo start -c
 ```
 
-The first launch shows three short screens. Settings is labelled Demo and has Send feedback. Checkout says Demo and does not take a card.
+Testers open Expo Go and scan the QR code. If they are not on your Wi-Fi, start Metro with `npx expo start --tunnel` instead. The API itself is on Render, so the phone does not need to reach your computer for data.
