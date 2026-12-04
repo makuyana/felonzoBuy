@@ -136,6 +136,8 @@ npx eas-cli build -p android --profile preview
 
 The first build asks you to create an Expo project for this app. Accept it. The package is already `com.felonzo.buy`, the name is FelonzoBuy, and the version is 0.1.0.
 
+Settings → Send feedback opens `EXPO_PUBLIC_FEEDBACK_URL` (a `mailto:` or `https://wa.me/` link). You can set `EXPO_PUBLIC_FEEDBACK_WHATSAPP` (digits, country code, no plus) or `EXPO_PUBLIC_FEEDBACK_EMAIL` instead. Put the value in `mobile/eas.json` under the preview env before this build, or in `mobile/.env` for Expo Go. If none is set, the button writes to `hello@felonzobuy.co.za`.
+
 When the build finishes, EAS prints a link to the APK. Send that link to testers. They install it directly. Android will ask them to allow installs from the browser.
 
 ### 5. Expo Go fallback
