@@ -57,9 +57,13 @@ function savePhoto(req, res) {
     let url = `/uploads/${req.file.filename}`;
     try {
       const remote = await storePublic(req.file.path, req.file.filename, req.file.mimetype);
+      if (remote === false) {
+        return res.status(502).json({ error: 'Could not store that photo' });
+      }
       if (remote) url = remote;
     } catch (error) {
       console.error('public storage failed:', error.code || 'error');
+      return res.status(502).json({ error: 'Could not store that photo' });
     }
     res.status(201).json({ url });
   });

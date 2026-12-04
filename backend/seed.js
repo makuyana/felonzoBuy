@@ -24,33 +24,47 @@ async function main() {
     console.log('DATABASE_URL is not set');
     process.exit(1);
   }
-  const existing = await pool.query(`SELECT id FROM users WHERE email = $1`, [USERS[0].email]);
-  if (existing.rows.length) {
-    console.log('demo data already present');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const existing = await client.query(`SELECT id FROM users WHERE email = $1`, [USERS[0].email]);
+    if (existing.rows.length) {
+      await client.query('ROLLBACK');
+      console.log('demo data already present');
+      return;
+    }
+    const hash = await bcrypt.hash(PASSWORD, 10);
+    const ids = [];
+    for (const person of USERS) {
+      const inserted = await client.query(
+        `INSERT INTO users (first_name, last_name, email, phone, password_hash, handle, location, terms_version, terms_accepted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-12-01', NOW())
+         RETURNING id`,
+        [person.first_name, person.last_name, person.email, person.phone, hash, person.handle, person.location]
+      );
+      ids.push(inserted.rows[0].id);
+    }
+    for (const item of LISTINGS) {
+      await client.query(
+        `INSERT INTO listings (seller_id, title, description, price, category, location, condition, listing_kind, price_unit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [ids[item.seller], item.title, item.description, item.price, item.category, item.location, item.condition || 'used', item.kind, item.unit || 'fixed']
+      );
+    }
+    await client.query('COMMIT');
+    console.log('demo users and listings ready');
+    console.log('password: DemoPass1');
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* already aborted */ }
+    if (err.code === '23505') {
+      console.log('demo data already present');
+      return;
+    }
+    throw err;
+  } finally {
+    client.release();
     await pool.end();
-    return;
   }
-  const hash = await bcrypt.hash(PASSWORD, 10);
-  const ids = [];
-  for (const person of USERS) {
-    const inserted = await pool.query(
-      `INSERT INTO users (first_name, last_name, email, phone, password_hash, handle, location, terms_version, terms_accepted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-12-01', NOW())
-       RETURNING id`,
-      [person.first_name, person.last_name, person.email, person.phone, hash, person.handle, person.location]
-    );
-    ids.push(inserted.rows[0].id);
-  }
-  for (const item of LISTINGS) {
-    await pool.query(
-      `INSERT INTO listings (seller_id, title, description, price, category, location, condition, listing_kind, price_unit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [ids[item.seller], item.title, item.description, item.price, item.category, item.location, item.condition || 'used', item.kind, item.unit || 'fixed']
-    );
-  }
-  console.log('demo users and listings ready');
-  console.log('password: DemoPass1');
-  await pool.end();
 }
 
 main().catch((err) => {

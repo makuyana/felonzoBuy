@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadImages, absoluteUrl, preferThumb } = require('./media');
+const { isStoredImageUrl } = require('./storage');
 const { scoreListing } = require('./ranking');
 const pool = require('./db');
 
@@ -31,7 +32,7 @@ const LISTING_SELECT = `
 function cleanImageUrls(value) {
   if (!Array.isArray(value)) return [];
   return value
-    .filter((url) => typeof url === 'string' && url.startsWith('/uploads/') && !url.includes('..'))
+    .filter((url) => isStoredImageUrl(url))
     .slice(0, 6);
 }
 

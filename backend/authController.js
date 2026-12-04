@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { USER_FIELDS, cleanHandle } = require('./accountController');
+const { isStoredImageUrl } = require('./storage');
 const pool = require('./db');
 const { TERMS_VERSION } = require('./terms');
 
@@ -112,9 +113,7 @@ async function updateMe(req, res) {
   const phone = String(req.body.phone || '').trim();
   const avatarProvided = Object.prototype.hasOwnProperty.call(req.body, 'avatar_url');
   const rawAvatar = req.body.avatar_url;
-  const avatarUrl = typeof rawAvatar === 'string' && rawAvatar.startsWith('/uploads/') && !rawAvatar.includes('..')
-    ? rawAvatar
-    : null;
+  const avatarUrl = isStoredImageUrl(rawAvatar) ? rawAvatar : null;
   const handleProvided = Object.prototype.hasOwnProperty.call(req.body, 'handle');
   const handle = cleanHandle(req.body.handle);
   const bool = (key, fallbackColumn) => {

@@ -38,10 +38,9 @@ function savePrivate(req, res) {
     const stored = `private/${req.file.filename}`;
     const kind = String(req.query.kind || 'document').slice(0, 40);
     try {
-      try {
-        await storePrivate(req.file.path, req.file.filename, req.file.mimetype);
-      } catch (error) {
-        console.error('private storage failed:', error.code || 'error');
+      const remote = await storePrivate(req.file.path, req.file.filename, req.file.mimetype);
+      if (remote === false) {
+        return res.status(502).json({ error: 'Could not store that file' });
       }
       await pool.query(
         `INSERT INTO verification_files (user_id, path, kind) VALUES ($1, $2, $3)`,

@@ -78,9 +78,7 @@ Set these in the Render dashboard. Do not commit the values.
 - `SUPABASE_SERVICE_ROLE_KEY` = the service role key. This is a secret.
 - `SUPABASE_STORAGE_BUCKET` = a bucket name, for example `felonzobuy`
 
-Render's disk is wiped on each deploy. With those three Supabase variables set, listing photos go to public Storage and identity files go to a `private/` prefix in the same bucket. The private files are still only returned to the signed-in owner. Without the variables, files stay on local disk, which is fine on your PC and not fine on Render.
-
-Create the Storage bucket in Supabase and mark it public if you want listing photos to load from the public object URL. Keep the `private/` prefix out of any public listing policy if the bucket is public; the app never publishes those paths.
+Render's disk is wiped on each deploy. With `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` set, listing photos go to that bucket, which must be public. Identity files go to `SUPABASE_PRIVATE_BUCKET`, which must be a separate private bucket. They are never written into the public bucket, and the API only returns them to the signed-in owner. Without the variables, files stay on local disk, which is fine on your PC and not fine on Render.
 
 From your PC, against the same database:
 

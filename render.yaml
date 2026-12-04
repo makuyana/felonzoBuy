@@ -21,3 +21,5 @@ services:
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
+      - key: SUPABASE_PRIVATE_BUCKET
+        sync: false

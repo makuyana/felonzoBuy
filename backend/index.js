@@ -1,13 +1,19 @@
+require('dotenv').config();
+
+const secret = process.env.JWT_SECRET || '';
+if (
+  process.env.NODE_ENV === 'production' &&
+  (secret.length < 24 || secret === 'replace-with-a-long-random-string')
+) {
+  console.error('JWT_SECRET is required in production');
+  process.exit(1);
+}
+
 const express = require('express');
 const compression = require('compression');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const pool = require('./db');
-
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-  console.error('JWT_SECRET is required in production');
-  process.exit(1);
-}
 const { register, login, getMe, updateMe } = require('./authController');
 const verifyToken = require('./authMiddleware');
 const { optionalAuth } = require('./authMiddleware');
@@ -34,14 +40,16 @@ app.set('trust proxy', 1);
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 const writeLimit = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
 
-app.use(helmet({ contentSecurityPolicy: false }));
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 app.use(compression());
 app.use(cors({ origin: process.env.CORS_ORIGIN || true }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/login', authLimit);
 app.use('/register', authLimit);
 app.use('/messages', writeLimit);
-app.use('/uploads', writeLimit);
 app.use('/uploads', express.static(uploadDir, {
   maxAge: '7d',
   setHeaders(res) {
@@ -89,7 +97,7 @@ app.get('/me/listings', verifyToken, getMyListings);
 app.get('/me/purchases', verifyToken, getMyPurchases);
 app.get('/me/saved', verifyToken, getSaved);
 
-app.post('/uploads', verifyToken, savePhoto);
+app.post('/uploads', writeLimit, verifyToken, savePhoto);
 app.post('/saved', verifyToken, saveListing);
 app.delete('/saved/:listingId', verifyToken, unsaveListing);
 
@@ -137,6 +145,6 @@ app.get('/listings/:id/reviews', getListingReviews);
 app.get('/users/:id/reviews', getSellerReviews);
 app.get('/users/:id', getPublicProfile);
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on port ${PORT}`);
 });
