@@ -75,8 +75,7 @@ export default function InboxScreen() {
       const rows = Array.isArray(data) ? data : [];
       writeCache(key, rows);
       setConversations(rows);
-    } catch (err) {
-      console.error('Error fetching conversations:', err);
+    } catch {
       setError(
         'Could not load your messages. Check your connection and try again.',
       );

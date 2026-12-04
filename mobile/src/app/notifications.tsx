@@ -15,12 +15,22 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { user, token, ready } = useAuth();
   const [items, setItems] = useState<Note[]>([]);
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     if (!token) return;
-    const response = await fetch(`${API_URL}/notifications`, { headers: authHeaders(token) });
-    const data = await response.json().catch(() => ({}));
-    if (response.ok) setItems(Array.isArray(data.items) ? data.items : []);
+    try {
+      const response = await fetch(`${API_URL}/notifications`, { headers: authHeaders(token) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError('Could not load notifications');
+        return;
+      }
+      setItems(Array.isArray(data.items) ? data.items : []);
+      setError('');
+    } catch {
+      setError(`The server can't be reached at ${API_URL}`);
+    }
   }, [token]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -44,7 +54,12 @@ export default function NotificationsScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <Text style={styles.title}>Notifications</Text>
-        {items.length === 0 ? (
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.error}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
+        {items.length === 0 && !error ? (
           <EmptyPanel title="Nothing new" body="Saves, messages, offers and order updates show up here." />
         ) : (
           items.map((note) => (
@@ -68,6 +83,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: color.hairline },
   pip: { width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: color.hairline },
   pipOn: { backgroundColor: color.accent },
+  error: { fontFamily: font.regular, fontSize: 14, color: color.negative },
   name: { fontFamily: font.medium, fontSize: 15, color: color.ink, fontWeight: '500' },
   bodyText: { fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: color.secondary, marginTop: 2 },
 });

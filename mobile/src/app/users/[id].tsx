@@ -97,16 +97,20 @@ export default function UserProfileScreen() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.error}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
         {profile && editing && user && token ? (
           <ProfileEditor
             account={user}
             token={token}
-            bio={profile.user.bio}
-            place={profile.user.location}
+            bio={profile.user?.bio}
+            place={profile.user?.location}
             onSaved={async () => {
               await refresh();
               Alert.alert('Saved', 'Your profile is updated', [

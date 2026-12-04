@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { SignInGate } from '@/components/sign-in-gate';
+import { Skeleton } from '@/components/skeleton';
 import { BackLink, Price, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { API_URL, authHeaders } from '@/constants/api';
 import { color, font, radius } from '@/constants/brand';
@@ -148,11 +149,19 @@ export default function OrderScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.body}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/orders'))} />
         <Text style={styles.title}>Order</Text>
-        <Text style={styles.test}>Test mode. No card is stored. PayFast, Ozow and Yoco plug in later.</Text>
+        <View style={styles.demoRow}>
+          <Text style={styles.demo}>Demo</Text>
+          <Text style={styles.test}>No card is taken. The payment stays held until delivery.</Text>
+        </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        {!order && error ? (
+          <Pressable onPress={load} hitSlop={8}><Text style={styles.link}>Try again</Text></Pressable>
+        ) : null}
+        {!order && !error ? <Skeleton style={{ width: '100%', height: 120, borderRadius: 12 }} /> : null}
         {order ? (
           <>
             <Pressable onPress={() => order.listing && router.push(`/listing/${order.listing.id}`)}>
@@ -192,7 +201,7 @@ export default function OrderScreen() {
                   <Pressable onPress={() => router.push('/settings/safety-policy')}><Text style={styles.link}>Safety policy</Text></Pressable>
                 </View>
                 <PrimaryButton
-                  label={busy ? 'Paying' : 'Pay with test checkout'}
+                  label={busy ? 'Paying' : 'Pay now'}
                   onPress={() => post('pay', { method: 'test', accept_terms: true, terms_version: TERMS_VERSION })}
                   disabled={busy || !accepted}
                 />
@@ -254,6 +263,7 @@ export default function OrderScreen() {
           </>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
@@ -261,7 +271,20 @@ export default function OrderScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 40, gap: 12 },
   title: { fontFamily: font.display, fontSize: 32, lineHeight: 36, color: color.ink, fontWeight: '500' },
-  test: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.secondary },
+  demoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  demo: {
+    fontFamily: font.medium,
+    fontSize: 11,
+    lineHeight: 16,
+    color: color.accent,
+    fontWeight: '500',
+    borderWidth: 1,
+    borderColor: color.accent,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    overflow: 'hidden',
+  },
+  test: { flex: 1, fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.secondary },
   error: { color: color.negative, fontFamily: font.regular, fontSize: 14 },
   link: { fontFamily: font.medium, fontSize: 14, color: color.accent, fontWeight: '500' },
   accept: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },

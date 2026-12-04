@@ -48,15 +48,19 @@ export default function OrdersScreen() {
           <Pressable onPress={() => setRole('buyer')}><Text style={[styles.tab, role === 'buyer' && styles.on]}>Purchases</Text></Pressable>
           <Pressable onPress={() => setRole('seller')}><Text style={[styles.tab, role === 'seller' && styles.on]}>Sales</Text></Pressable>
         </View>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.error}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
         {rows.length === 0 && !error ? (
           <EmptyPanel title="No orders yet" body="Buy now, or accept an offer, to open checkout." />
         ) : (
           rows.map((row) => (
             <Pressable key={row.id} style={styles.card} onPress={() => router.push(`/orders/${row.id}`)}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.name} numberOfLines={1}>{row.title}</Text>
-                <Text style={styles.meta}>{row.status.replaceAll('_', ' ')}</Text>
+                <Text style={styles.name} numberOfLines={1}>{row.title || 'Listing'}</Text>
+                <Text style={styles.meta}>{(row.status || 'pending').replaceAll('_', ' ')}</Text>
               </View>
               <Price value={row.price} size={18} />
             </Pressable>

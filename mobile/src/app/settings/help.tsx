@@ -16,7 +16,7 @@ export default function HelpScreen() {
         </Text>
         <Text style={styles.h}>Paying</Text>
         <Text style={styles.p}>
-          Checkout is in test mode. You do not enter a card. PayFast, Ozow and Yoco are the providers the payment step is shaped for. FelonzoBuy holds the payment until you confirm the item arrived, then releases it to the seller.
+          Checkout is marked Demo. No card is taken. FelonzoBuy holds the payment until you confirm the item arrived, then releases it to the seller.
         </Text>
         <Text style={styles.h}>Legal</Text>
         <Pressable onPress={() => router.push('/settings/terms')}><Text style={styles.link}>Terms and conditions</Text></Pressable>

@@ -49,7 +49,11 @@ export default function SavedScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))} />
         <Text style={styles.title}>Saved items</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.error}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
         {rows.length === 0 && !error ? (
           <EmptyPanel title="Nothing saved" body="Open a listing and tap Save." />
         ) : (

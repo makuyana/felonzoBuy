@@ -5,7 +5,9 @@ import { useCallback, useState } from 'react';
 import {
   Alert,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +20,7 @@ import {
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/components/avatar';
 import { ReportBox } from '@/components/report-box';
+import { Skeleton } from '@/components/skeleton';
 import { BackLink, Price, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { isVerified, VerifiedMark } from '@/components/verified';
 import { API_URL, authHeaders, mediaUrl } from '@/constants/api';
@@ -56,6 +59,7 @@ export default function ListingDetails() {
   const { width, height } = useWindowDimensions();
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [index, setIndex] = useState(0);
@@ -83,6 +87,8 @@ export default function ListingDetails() {
       }).catch(() => {});
     } catch {
       setError(`The server can't be reached at ${API_URL}`);
+    } finally {
+      setLoading(false);
     }
   }, [id, token]);
 
@@ -207,11 +213,16 @@ export default function ListingDetails() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.backPad}>
           <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        {!listing && error ? (
+          <Pressable onPress={load} hitSlop={8} style={styles.retry}><Text style={styles.report}>Try again</Text></Pressable>
+        ) : null}
+        {loading && !listing ? <Skeleton style={{ marginHorizontal: 24, height: 280, borderRadius: 12 }} /> : null}
         {listing ? (
           <>
             <View>
@@ -328,6 +339,7 @@ export default function ListingDetails() {
           </>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
       <Modal visible={full} animationType="fade" onRequestClose={() => setFull(false)}>
         <View style={styles.full}>
           <Pressable style={styles.close} onPress={() => setFull(false)}>
@@ -354,6 +366,7 @@ const styles = StyleSheet.create({
   body: { paddingBottom: 40 },
   backPad: { paddingHorizontal: 24, paddingTop: 12 },
   error: { fontFamily: font.regular, fontSize: 14, color: color.negative, paddingHorizontal: 24 },
+  retry: { paddingHorizontal: 24, paddingTop: 8 },
   counter: {
     position: 'absolute',
     right: 12,
