@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ListingCard } from '@/components/listing-card';
+import { Skeleton } from '@/components/skeleton';
 import { Screen } from '@/components/ui';
 import { API_URL } from '@/constants/api';
 import { color, font, radius } from '@/constants/brand';
@@ -24,19 +25,33 @@ export default function SearchScreen() {
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState('');
   const [listings, setListings] = useState<Listing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = () => {
+    setLoading(true);
+    setError('');
+    fetch(`${API_URL}/listings`)
+      .then((response) => {
+        if (!response.ok) throw new Error('Could not load listings');
+        return response.json();
+      })
+      .then((data) => setListings(Array.isArray(data) ? data : []))
+      .catch(() => setError('Could not load listings'))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     input.current?.focus();
-    fetch(`${API_URL}/listings`)
-      .then((response) => response.json())
-      .then((data) => setListings(Array.isArray(data) ? data : []))
-      .catch(() => setListings([]));
+    load();
   }, []);
 
   const needle = query.trim().toLowerCase();
   const results = needle
     ? listings.filter((item) =>
-        item.title.toLowerCase().includes(needle) || item.location.toLowerCase().includes(needle) || item.category.toLowerCase().includes(needle),
+        (item.title || '').toLowerCase().includes(needle) ||
+        (item.location || '').toLowerCase().includes(needle) ||
+        (item.category || '').toLowerCase().includes(needle),
       )
     : [];
 
@@ -63,7 +78,13 @@ export default function SearchScreen() {
         ) : null}
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {needle && results.length === 0 ? <Text style={styles.empty}>No listings for that</Text> : null}
+        {loading ? <Skeleton style={{ width: '100%', height: 168, borderRadius: 12 }} /> : null}
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.empty}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
+        {!loading && !error && needle && results.length === 0 ? <Text style={styles.empty}>No listings for that</Text> : null}
         <View style={styles.grid}>
           {results.map((item) => (
             <ListingCard key={item.id} item={item} onPress={() => router.push(`/listing/${item.id}`)} />

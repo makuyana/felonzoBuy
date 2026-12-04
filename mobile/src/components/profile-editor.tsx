@@ -136,7 +136,7 @@ export function ProfileEditor({
         bio: about.trim(),
         location: location.trim(),
       };
-      if (avatarUrl.startsWith('/uploads/')) body.avatar_url = avatarUrl;
+      if (avatarUrl.startsWith('/uploads/') || avatarUrl.startsWith('https://')) body.avatar_url = avatarUrl;
       const response = await fetch(`${API_URL}/me`, {
         method: 'PATCH',
         headers: authHeaders(token),

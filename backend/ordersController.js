@@ -1,6 +1,7 @@
 const { notify } = require('./notify');
 const { assertNoCardData, startCheckout, providers } = require('./payments');
 const { absoluteUrl } = require('./media');
+const { isStoredImageUrl } = require('./storage');
 const pool = require('./db');
 const { TERMS_VERSION } = require('./terms');
 
@@ -245,9 +246,7 @@ async function disputeOrder(req, res) {
   const evidence = req.body.evidence_url;
   if (!DISPUTE_REASONS[reason]) return res.status(400).json({ error: 'Choose a reason' });
   if (description.length < 8) return res.status(400).json({ error: 'Describe what happened' });
-  const evidenceUrl = typeof evidence === 'string' && evidence.startsWith('/uploads/') && !evidence.includes('..')
-    ? evidence
-    : null;
+  const evidenceUrl = isStoredImageUrl(evidence) ? evidence : null;
   try {
     const { order, error } = await loadOrder(req.params.id, req.user.id);
     if (error) return res.status(error.status).json({ error: error.message });

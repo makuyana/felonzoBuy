@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { SignInGate } from '@/components/sign-in-gate';
 import { BackLink, Screen, SecondaryButton } from '@/components/ui';
 import { color, font, radius } from '@/constants/brand';
+import { feedbackUrl } from '@/constants/feedback';
 
 const GROUPS = [
   {
@@ -30,6 +31,7 @@ const GROUPS = [
       { title: 'Safety and blocked people', href: '/settings/safety' },
       { title: 'Appearance', href: '/settings/appearance' },
       { title: 'Help, terms, safety policy', href: '/settings/help' },
+      { title: 'Send feedback', href: 'feedback' },
     ],
   },
 ];
@@ -52,7 +54,15 @@ export default function SettingsScreen() {
               {group.rows.map((row, index) => (
                 <Pressable
                   key={row.href}
-                  onPress={() => router.push(row.href as never)}
+                  onPress={() => {
+                    if (row.href === 'feedback') {
+                      Linking.openURL(feedbackUrl()).catch(() => {
+                        Alert.alert('Feedback', 'Could not open WhatsApp or email');
+                      });
+                      return;
+                    }
+                    router.push(row.href as never);
+                  }}
                   style={[styles.row, index < group.rows.length - 1 && styles.border]}
                 >
                   <Text style={styles.rowTitle}>{row.title}</Text>

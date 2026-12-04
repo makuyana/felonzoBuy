@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const pool = require('./db');
+const { storePrivate, readPrivate: readRemote } = require('./storage');
 
 const privateDir = path.join(__dirname, 'private');
 fs.mkdirSync(privateDir, { recursive: true });
@@ -37,6 +38,10 @@ function savePrivate(req, res) {
     const stored = `private/${req.file.filename}`;
     const kind = String(req.query.kind || 'document').slice(0, 40);
     try {
+      const remote = await storePrivate(req.file.path, req.file.filename, req.file.mimetype);
+      if (remote === false) {
+        return res.status(502).json({ error: 'Could not store that file' });
+      }
       await pool.query(
         `INSERT INTO verification_files (user_id, path, kind) VALUES ($1, $2, $3)`,
         [req.user.id, stored, kind]
@@ -59,6 +64,8 @@ async function readPrivate(req, res) {
     );
     if (!owned.rows.length) return res.status(404).json({ error: 'File not found' });
     res.set('Cache-Control', 'private, no-store');
+    const remote = await readRemote(name);
+    if (remote) return res.type(path.extname(name) || 'jpg').send(remote);
     res.sendFile(path.join(privateDir, name));
   } catch (err) {
     console.error('readPrivate failed:', err.code || 'error');

@@ -52,7 +52,11 @@ export default function MyServicesScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <BackLink onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))} />
         <Text style={styles.title}>My services</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable onPress={load} hitSlop={8}>
+            <Text style={styles.error}>{error}. Try again</Text>
+          </Pressable>
+        ) : null}
         {rows.length === 0 && !error ? (
           <EmptyPanel title="No services yet" body="Choose Service when you publish from Sell." />
         ) : (

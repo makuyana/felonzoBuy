@@ -8,9 +8,10 @@ import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { AuthProvider } from '@/auth/auth-context';
+import { hasSeenOnboarding, markOnboardingSeen, Onboarding } from '@/components/onboarding';
 import { color } from '@/constants/brand';
 
 SplashScreen.preventAutoHideAsync();
@@ -34,25 +35,39 @@ export default function RootLayout() {
     InstrumentSans_500Medium,
     Newsreader_500Medium,
   });
+  const [seen, setSeen] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (loaded || error) {
+    hasSeenOnboarding().then(setSeen).catch(() => setSeen(true));
+  }, []);
+
+  useEffect(() => {
+    if ((loaded || error) && seen !== null) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [loaded, error]);
+  }, [loaded, error, seen]);
 
-  if (!loaded && !error) return null;
+  if ((!loaded && !error) || seen === null) return null;
+
+  const finish = () => {
+    setSeen(true);
+    markOnboardingSeen().catch(() => {});
+  };
 
   return (
     <AuthProvider>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: color.bg },
-          }}
-        />
+        {seen ? (
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: color.bg },
+            }}
+          />
+        ) : (
+          <Onboarding onDone={finish} />
+        )}
       </ThemeProvider>
     </AuthProvider>
   );

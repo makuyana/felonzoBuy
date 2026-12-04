@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { isStoredImageUrl } = require('./storage');
 
 async function blockUser(req, res) {
   const blockedId = req.body.user_id;
@@ -58,9 +59,7 @@ async function reportUser(req, res) {
   if (!req.body.user_id && !req.body.listing_id) {
     return res.status(400).json({ error: 'Choose a person or a listing' });
   }
-  const evidenceUrl = typeof evidence === 'string' && evidence.startsWith('/uploads/') && !evidence.includes('..')
-    ? evidence
-    : null;
+  const evidenceUrl = isStoredImageUrl(evidence) ? evidence : null;
   try {
     await pool.query(
       `INSERT INTO reports (reporter_id, target_user_id, listing_id, reason, details, evidence_url)

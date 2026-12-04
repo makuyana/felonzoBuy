@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { EmptyPanel } from '@/components/sign-in-gate';
 import { CardSkeleton } from '@/components/skeleton';
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
@@ -36,6 +37,7 @@ export default function BrowseScreen() {
   const cached = readCache<Listing[]>(cacheKey);
   const [listings, setListings] = useState<Listing[]>(cached || []);
   const [loading, setLoading] = useState<boolean>(!cached);
+  const [error, setError] = useState('');
   const [offset, setOffset] = useState(cached?.length || 0);
   const [hasMore, setHasMore] = useState(true);
   const { width } = useWindowDimensions();
@@ -52,6 +54,7 @@ export default function BrowseScreen() {
       }
     }
     try {
+      setError('');
       const params = new URLSearchParams({
         limit: '24',
         offset: String(nextOffset),
@@ -70,8 +73,8 @@ export default function BrowseScreen() {
         return next;
       });
       setOffset(nextOffset + rows.length);
-    } catch (error) {
-      console.error('Error fetching listings:', error);
+    } catch {
+      setError('Could not load listings. Check the connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -87,8 +90,8 @@ export default function BrowseScreen() {
     if (category !== 'All' && item.category !== category) return false;
     const query = searchQuery.toLowerCase();
     return (
-      item.title.toLowerCase().includes(query) ||
-      item.location.toLowerCase().includes(query)
+      (item.title || '').toLowerCase().includes(query) ||
+      (item.location || '').toLowerCase().includes(query)
     );
   });
   const ordered = [...filteredListings].sort((a, b) => {
@@ -140,10 +143,19 @@ export default function BrowseScreen() {
             <CardSkeleton width={(width - 60) / 2} />
             <CardSkeleton width={(width - 60) / 2} />
           </View>
+        ) : error && listings.length === 0 ? (
+          <View style={styles.empty}>
+            <EmptyPanel title="Listings did not load" body={error} />
+            <Pressable onPress={() => { setLoading(true); fetchListings(true, 0); }} hitSlop={8}>
+              <Text style={styles.sortOn}>Try again</Text>
+            </Pressable>
+          </View>
         ) : ordered.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No items found</Text>
-            <Text style={styles.emptyBody}>Try another word or place</Text>
+            <Text style={styles.emptyTitle}>{searchQuery.trim() ? 'No items found' : 'Nothing listed'}</Text>
+            <Text style={styles.emptyBody}>
+              {searchQuery.trim() ? 'Try another word or place' : 'Publish from Sell, or clear the filters.'}
+            </Text>
           </View>
         ) : (
           <View style={styles.grid}>

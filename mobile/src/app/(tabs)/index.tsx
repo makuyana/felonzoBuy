@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { EmptyPanel } from '@/components/sign-in-gate';
 import { CardSkeleton } from '@/components/skeleton';
 import { KindFilters } from '@/components/kind-filters';
 import { ListingCard } from '@/components/listing-card';
@@ -45,6 +46,7 @@ export default function HomeScreen() {
   const [listings, setListings] = useState<Listing[]>(cached || []);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState<boolean>(!cached);
+  const [error, setError] = useState('');
   const { width } = useWindowDimensions();
 
   const fetchListings = useCallback(async (force = false) => {
@@ -56,17 +58,18 @@ export default function HomeScreen() {
       return;
     }
     try {
+      setError('');
       const params = new URLSearchParams({ limit: '24' });
       if (kind !== 'all') params.set('kind', kind);
       if (category !== 'All') params.set('category', category);
       const response = await fetch(`${API_URL}/listings?${params.toString()}`);
-      if (!response.ok) throw new Error(`Server error: ${response.status}`);
+      if (!response.ok) throw new Error('Could not load listings');
       const data: Listing[] = await response.json();
       const rows = Array.isArray(data) ? data : [];
       writeCache(key, rows);
       setListings(rows);
-    } catch (error) {
-      console.error('Error fetching listings:', error);
+    } catch {
+      setError('Could not load listings. Check the connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -175,8 +178,15 @@ export default function HomeScreen() {
             <CardSkeleton width={(width - 60) / 2} />
             <CardSkeleton width={(width - 60) / 2} />
           </View>
+        ) : error && listings.length === 0 ? (
+          <View style={styles.emptyBlock}>
+            <EmptyPanel title="Listings did not load" body={error} />
+            <Pressable onPress={() => { setLoading(true); fetchListings(true); }} hitSlop={8}>
+              <Text style={styles.retry}>Try again</Text>
+            </Pressable>
+          </View>
         ) : recommended.length === 0 ? (
-          <Text style={styles.status}>No listings yet</Text>
+          <EmptyPanel title="No listings yet" body="The stall is empty. Publish an item or a service from Sell." />
         ) : (
           <View style={styles.grid}>
             {recommended.map((item) => (
@@ -306,14 +316,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginBottom: 8,
   },
-  status: {
-    marginTop: 24,
-    textAlign: 'center',
-    fontFamily: font.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: color.secondary,
-  },
+  emptyBlock: { gap: 12 },
+  retry: { fontFamily: font.medium, fontSize: 15, color: color.accent, fontWeight: '500' },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

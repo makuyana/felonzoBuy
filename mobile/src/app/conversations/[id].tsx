@@ -239,7 +239,16 @@ export default function ConversationScreen() {
           contentContainerStyle={styles.thread}
           onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
         >
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? (
+            <View>
+              <Text style={styles.error}>{error}</Text>
+              {messages.length === 0 ? (
+                <Pressable onPress={() => load()} hitSlop={8}>
+                  <Text style={styles.report}>Try again</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {messages.length === 0 && !error ? <Text style={styles.empty}>No messages yet</Text> : null}
           {messages.map((message) => {
             const day = dayLabel(message.created_at);

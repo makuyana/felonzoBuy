@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { BackLink, BrandLockup, Field, PrimaryButton, Screen } from '@/components/ui';
@@ -33,7 +33,8 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <View style={styles.body}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         <BackLink
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         />
@@ -67,16 +68,18 @@ export default function LoginScreen() {
             No account yet? <Text style={styles.switchLink}>Create account</Text>
           </Text>
         </Pressable>
-      </View>
+      </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   body: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 24,
     paddingTop: 12,
+    paddingBottom: 32,
   },
   lockup: {
     marginTop: 24,
