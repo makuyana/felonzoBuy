@@ -2,12 +2,14 @@
   "expo": {
     "name": "FelonzoBuy",
     "slug": "mobile",
-    "version": "1.0.0",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
     "userInterfaceStyle": "light",
     "android": {
+      "package": "com.felonzo.buy",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#221c16",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
